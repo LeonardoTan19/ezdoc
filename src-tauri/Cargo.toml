@@ -29,6 +29,7 @@ chromiumoxide = { version = "0.7", features = ["tokio-runtime"], default-feature
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs"] }
 futures = "0.3"
 tempfile = "3"
+url = "2.5.8"
 
 
 [profile.dev]

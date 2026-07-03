@@ -24,7 +24,9 @@ pub async fn export(args: ExportPdfArgs) -> Result<ExportPdfResult, PdfError> {
     tmp.write_all(args.html.as_bytes())
         .map_err(|_| PdfError::WriteFailed)?;
     tmp.flush().map_err(|_| PdfError::WriteFailed)?;
-    let file_url = format!("file://{}", tmp.path().display());
+    let file_url = url::Url::from_file_path(tmp.path())
+        .map_err(|_| PdfError::WriteFailed)?
+        .to_string();
 
     // 2. 整个渲染包在超时里。
     let output_path = args.output_path.clone();
@@ -67,7 +69,9 @@ async fn run_headless(
     {
         builder = builder.arg("--no-sandbox");
     }
-    let config = builder.build().map_err(|_| PdfError::ChromiumLaunchFailed)?;
+    let config = builder
+        .build()
+        .map_err(|_| PdfError::ChromiumLaunchFailed)?;
 
     let (mut browser, mut handler) = Browser::launch(config)
         .await
