@@ -73,6 +73,18 @@
 		"exportFailed": "Export failed, please try again",
 		"cancel": "Cancel"
 	},
+	"pdfExport": {
+		"success": "Exported PDF to {{path}}",
+		"errors": {
+			"chromiumNotFound": "No Chromium browser found. Install Chrome/Chromium/Edge, or set its path in Settings. On Linux use your package manager (e.g. apt install chromium, dnf install chromium, pacman -S chromium).",
+			"chromiumLaunchFailed": "Failed to launch Chromium. Check that the browser path is valid and executable.",
+			"cdpConnectFailed": "Could not connect to the Chromium debugging port; export failed.",
+			"renderTimeout": "Rendering timed out; the document may be too large. Retry or reduce its size.",
+			"writeFailed": "Could not write the output file. Check the path and disk permissions.",
+			"emptyPdf": "The generated PDF was empty; export failed.",
+			"unknown": "PDF export failed. Please try again."
+		}
+	},
 	"settings": {
 		"dialogAria": "Rule configuration",
 		"title": "Settings Center",
