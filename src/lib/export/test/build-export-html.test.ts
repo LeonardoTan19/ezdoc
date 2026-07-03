@@ -38,7 +38,10 @@ describe("buildExportHtml", () => {
   })
 
   it("最后一页不产生多余空白页(break-after: auto)", () => {
-    const html = buildExportHtml({ pages: ["<p>a</p>", "<p>b</p>"], ruleCssText: "" })
+    const html = buildExportHtml({
+      pages: ["<p>a</p>", "<p>b</p>"],
+      ruleCssText: "",
+    })
     expect(html).toContain(".paper-sheet:last-child")
     expect(html).toContain("break-after: auto")
   })
@@ -46,6 +49,6 @@ describe("buildExportHtml", () => {
   it("空 pages 返回带空 body 的合法文档", () => {
     const html = buildExportHtml({ pages: [], ruleCssText: "" })
     expect(html).toContain("<!DOCTYPE html>")
-    expect(html).not.toContain("class=\"paper-sheet\"")
+    expect(html).not.toContain('class="paper-sheet"')
   })
 })

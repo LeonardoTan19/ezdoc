@@ -25,7 +25,9 @@ export function buildExportHtml(options: BuildExportHtmlOptions): string {
   } = options
 
   const sheets = pages
-    .map((page) => `<article class="paper-sheet preview-content">${page}</article>`)
+    .map(
+      (page) => `<article class="paper-sheet preview-content">${page}</article>`
+    )
     .join("\n")
 
   const pageRule = `@page { size: ${pageSize} ${orientation}; margin: 0; }`
