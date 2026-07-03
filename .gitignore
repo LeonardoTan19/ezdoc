@@ -15,6 +15,10 @@ dist-ssr
 # Local design docs and plans
 docs/
 
+
+# chrome headless shell
+chrome-headless-shell/
+
 # Benchmark run history (machine-specific)
 bench/history.jsonl
 
@@ -28,3 +32,4 @@ bench/history.jsonl
 *.njsproj
 *.sln
 *.sw?
+.tokensave

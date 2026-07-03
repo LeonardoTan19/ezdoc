@@ -39,52 +39,104 @@ fn first_existing(candidates: &[String], exists: &dyn Fn(&str) -> bool) -> Optio
 
 #[cfg(target_os = "windows")]
 fn platform_candidates() -> Vec<String> {
-    let mut out = Vec::new();
-    let join = |base: Option<String>, rest: &str| base.map(|b| format!("{b}{rest}"));
     let pf = std::env::var("ProgramFiles").ok();
     let pf86 = std::env::var("ProgramFiles(x86)").ok();
     let local = std::env::var("LocalAppData").ok();
-    for c in [
-        join(pf.clone(), r"\Google\Chrome\Application\chrome.exe"),
-        join(pf86.clone(), r"\Google\Chrome\Application\chrome.exe"),
-        join(local, r"\Google\Chrome\Application\chrome.exe"),
-        join(pf, r"\Microsoft\Edge\Application\msedge.exe"),
-        join(pf86, r"\Microsoft\Edge\Application\msedge.exe"),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        out.push(c);
+
+    // 可装在 Program Files / Program Files (x86) / LocalAppData 任一处的浏览器,
+    // 相对可执行路径,按偏好排序。
+    let multi = [
+        r"\Google\Chrome\Application\chrome.exe",
+        r"\Google\Chrome Beta\Application\chrome.exe",
+        r"\Google\Chrome Dev\Application\chrome.exe",
+        r"\Chromium\Application\chrome.exe",
+        r"\Microsoft\Edge\Application\msedge.exe",
+        r"\BraveSoftware\Brave-Browser\Application\brave.exe",
+    ];
+    let mut out = Vec::new();
+    for base in [&pf, &pf86, &local] {
+        if let Some(b) = base {
+            for rest in multi {
+                out.push(format!("{b}{rest}"));
+            }
+        }
+    }
+    // Chrome Canary(SxS)只装在 LocalAppData。
+    if let Some(l) = &local {
+        out.push(format!(r"{l}\Google\Chrome SxS\Application\chrome.exe"));
     }
     out
 }
 
 #[cfg(target_os = "macos")]
 fn platform_candidates() -> Vec<String> {
-    vec![
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
-        "/Applications/Chromium.app/Contents/MacOS/Chromium".into(),
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge".into(),
-    ]
+    // .app 内的可执行相对路径,按偏好排序。
+    let apps = [
+        "Google Chrome.app/Contents/MacOS/Google Chrome",
+        "Chromium.app/Contents/MacOS/Chromium",
+        "Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta",
+        "Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+        "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "Brave Browser.app/Contents/MacOS/Brave Browser",
+    ];
+    // 系统级 /Applications 与用户级 ~/Applications(无管理员权限时的常见安装位置)。
+    let mut bases = vec!["/Applications".to_string()];
+    if let Ok(home) = std::env::var("HOME") {
+        bases.push(format!("{home}/Applications"));
+    }
+    let mut out = Vec::new();
+    for base in &bases {
+        for app in apps {
+            out.push(format!("{base}/{app}"));
+        }
+    }
+    out
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn platform_candidates() -> Vec<String> {
-    // Linux:遍历 PATH 查常见可执行名。
+    // 常见可执行名,按偏好排序。
     let names = [
         "google-chrome",
         "google-chrome-stable",
         "chromium",
         "chromium-browser",
+        "google-chrome-beta",
+        "google-chrome-unstable",
         "microsoft-edge",
+        "microsoft-edge-stable",
+        "brave-browser",
     ];
     let mut out = Vec::new();
+    // 1. 遍历 PATH。
     if let Ok(path) = std::env::var("PATH") {
         for dir in path.split(':') {
+            if dir.is_empty() {
+                continue;
+            }
             for name in names {
                 out.push(format!("{dir}/{name}"));
             }
         }
+    }
+    // 2. 硬编码绝对路径:GUI 应用从桌面启动器启动时 PATH 常被裁剪成
+    //    /usr/bin:/bin,不含发行版/snap 的实际安装位置,故不依赖 PATH 再兜一层。
+    for abs in [
+        "/opt/google/chrome/chrome",
+        "/opt/google/chrome-beta/chrome",
+        "/opt/google/chrome-unstable/chrome",
+        "/opt/microsoft/msedge/msedge",
+        "/opt/brave.com/brave/brave-browser",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/microsoft-edge",
+        "/usr/local/bin/chrome",
+        "/usr/local/bin/chromium",
+        "/snap/bin/chromium",
+    ] {
+        out.push(abs.to_string());
     }
     out
 }
@@ -141,5 +193,22 @@ mod tests {
             &|p| p == "/c/chrome",
         );
         assert_eq!(got, Some("/c/chrome".to_string()));
+    }
+
+    // GUI 启动时 PATH 常被裁剪,硬编码绝对路径必须始终存在,不依赖 PATH。
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn linux_candidates_include_hardcoded_absolute_paths() {
+        let cands = platform_candidates();
+        for expected in [
+            "/opt/google/chrome/chrome",
+            "/usr/bin/google-chrome",
+            "/snap/bin/chromium",
+        ] {
+            assert!(
+                cands.iter().any(|c| c == expected),
+                "missing hardcoded candidate: {expected}"
+            );
+        }
     }
 }

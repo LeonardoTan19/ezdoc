@@ -11,8 +11,9 @@ export interface BuildExportHtmlOptions {
 const PRINT_OVERRIDE_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 .paper-stack { display: block; width: auto; min-width: 0; transform: none; zoom: 1; }
-.paper-sheet { break-after: page; page-break-after: always; }
+.paper-sheet { break-after: page; page-break-after: always; position: relative; }
 .paper-sheet:last-child { break-after: auto; page-break-after: auto; }
+.paper-pagination { position: absolute; }
 html, body { writing-mode: horizontal-tb; margin: 0; padding: 0; }
 `
 

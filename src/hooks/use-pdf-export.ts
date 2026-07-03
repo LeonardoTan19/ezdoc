@@ -13,16 +13,19 @@ interface ExportPdfResult {
 }
 
 /**
- * 从已渲染的预览 DOM 收集每页内容 HTML(取每个 .paper-sheet 第一个子 div 的
- * innerHTML)。查询范围限定在 .paper-stack 内,避免命中 A4Paper 中用于测量
- * 分页的隐藏 .paper-sheet(off-screen measurement sheet,不在 .paper-stack 内)。
+ * 从已渲染的预览 DOM 收集每页内容 HTML(每个 .paper-sheet 的内容 div 与
+ * .paper-pagination 页码 div 的 outerHTML 拼接)。查询范围限定在 .paper-stack
+ * 内,避免命中 A4Paper 中用于测量分页的隐藏 .paper-sheet(off-screen
+ * measurement sheet,不在 .paper-stack 内)。页码 div 的定位由内联 style
+ * 在运行时计算得出,必须保留其 outerHTML 才能在导出的 PDF 中正确显示页码。
  */
 export function collectRenderedPages(root: ParentNode): string[] {
   const sheets = Array.from(root.querySelectorAll(".paper-stack .paper-sheet"))
   return sheets
     .map((sheet) => {
-      const content = sheet.querySelector(":scope > div")
-      return content ? content.innerHTML : ""
+      const content = sheet.querySelector(":scope > div:not(.paper-pagination)")
+      const pagination = sheet.querySelector(":scope > .paper-pagination")
+      return (content?.outerHTML ?? "") + (pagination?.outerHTML ?? "")
     })
     .filter((html) => html.length > 0)
 }

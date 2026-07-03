@@ -15,6 +15,15 @@ describe("buildExportHtml", () => {
     expect(html).toContain("box-sizing: border-box")
   })
 
+  it("注入 .paper-sheet 相对定位与 .paper-pagination 绝对定位,供页码正确显示", () => {
+    const html = buildExportHtml({
+      pages: ["<p>x</p>"],
+      ruleCssText: "",
+    })
+    expect(html).toContain(".paper-pagination { position: absolute")
+    expect(html).toContain("position: relative")
+  })
+
   it("注入规则 CSS 与 @page(默认 A4 portrait,margin 0)", () => {
     const html = buildExportHtml({
       pages: ["<p>x</p>"],
