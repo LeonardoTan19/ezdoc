@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { useFileSystem } from "@/hooks/use-file-system"
+import { usePdfExport } from "@/hooks/use-pdf-export"
 import type { CodeMirrorHandle } from "./CodeMirrorReact"
 import { FormatButtons } from "./toolbar/FormatButtons"
 import { LineWrapToggle } from "./toolbar/LineWrapToggle"
@@ -21,6 +22,7 @@ interface ToolbarProps {
 export function Toolbar({ editorRef }: ToolbarProps) {
   const { t } = useTranslation()
   const { importFile, exportMarkdown, exportHtml } = useFileSystem()
+  const { exportPdf, isSupported: pdfSupported } = usePdfExport()
 
   const handleImport = async () => {
     const input = document.createElement("input")
@@ -93,6 +95,12 @@ export function Toolbar({ editorRef }: ToolbarProps) {
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => exportHtml()}>
             {t("toolbar.exportHtml")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => exportPdf()}
+            disabled={!pdfSupported}
+          >
+            {t("toolbar.exportPdf")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
