@@ -20,4 +20,19 @@ describe("collectRenderedPages", () => {
     const root = document.createElement("div")
     expect(collectRenderedPages(root)).toEqual([])
   })
+
+  it("忽略 .paper-stack 之外的隐藏测量 sheet", () => {
+    const root = document.createElement("div")
+    root.innerHTML = `
+      <div class="paper-stack">
+        <article class="paper-sheet"><div><p>visible</p></div></article>
+      </div>
+      <div class="paper-measure">
+        <article class="paper-sheet"><div><p>hidden measure</p></div></article>
+      </div>`
+    const pages = collectRenderedPages(root)
+    expect(pages).toHaveLength(1)
+    expect(pages[0]).toContain("visible")
+    expect(pages[0]).not.toContain("hidden measure")
+  })
 })
