@@ -1,9 +1,145 @@
 // src-tauri/src/pdf/chromium.rs
-use std::path::PathBuf;
+use std::path::Path;
 
-/// 探测可用的 Chromium 二进制路径。preferred 为用户指定路径(最高优先级)。
+/// 探测可用的 Chromium 二进制路径。
+/// 顺序:preferred(用户指定) → CHROME / CHROMIUM_PATH 环境变量 → 平台候选列表。
 pub fn detect(preferred: Option<&str>) -> Option<String> {
-    let _ = preferred;
-    let _ = PathBuf::new();
-    None
+    resolve(
+        preferred,
+        &|k| std::env::var(k).ok(),
+        &platform_candidates(),
+        &|p| Path::new(p).exists(),
+    )
+}
+
+fn resolve(
+    preferred: Option<&str>,
+    env: &dyn Fn(&str) -> Option<String>,
+    candidates: &[String],
+    exists: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    if let Some(p) = preferred {
+        if !p.is_empty() && exists(p) {
+            return Some(p.to_string());
+        }
+    }
+    for key in ["CHROME", "CHROMIUM_PATH"] {
+        if let Some(v) = env(key) {
+            if !v.is_empty() && exists(&v) {
+                return Some(v);
+            }
+        }
+    }
+    first_existing(candidates, exists)
+}
+
+fn first_existing(candidates: &[String], exists: &dyn Fn(&str) -> bool) -> Option<String> {
+    candidates.iter().find(|c| exists(c)).cloned()
+}
+
+#[cfg(target_os = "windows")]
+fn platform_candidates() -> Vec<String> {
+    let mut out = Vec::new();
+    let join = |base: Option<String>, rest: &str| base.map(|b| format!("{b}{rest}"));
+    let pf = std::env::var("ProgramFiles").ok();
+    let pf86 = std::env::var("ProgramFiles(x86)").ok();
+    let local = std::env::var("LocalAppData").ok();
+    for c in [
+        join(pf.clone(), r"\Google\Chrome\Application\chrome.exe"),
+        join(pf86.clone(), r"\Google\Chrome\Application\chrome.exe"),
+        join(local, r"\Google\Chrome\Application\chrome.exe"),
+        join(pf, r"\Microsoft\Edge\Application\msedge.exe"),
+        join(pf86, r"\Microsoft\Edge\Application\msedge.exe"),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(target_os = "macos")]
+fn platform_candidates() -> Vec<String> {
+    vec![
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome".into(),
+        "/Applications/Chromium.app/Contents/MacOS/Chromium".into(),
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge".into(),
+    ]
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn platform_candidates() -> Vec<String> {
+    // Linux:遍历 PATH 查常见可执行名。
+    let names = [
+        "google-chrome",
+        "google-chrome-stable",
+        "chromium",
+        "chromium-browser",
+        "microsoft-edge",
+    ];
+    let mut out = Vec::new();
+    if let Ok(path) = std::env::var("PATH") {
+        for dir in path.split(':') {
+            for name in names {
+                out.push(format!("{dir}/{name}"));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preferred_path_wins_when_it_exists() {
+        let got = resolve(
+            Some("/opt/chrome"),
+            &|_| Some("/env/chrome".into()),
+            &["/cand/chrome".into()],
+            &|p| p == "/opt/chrome",
+        );
+        assert_eq!(got, Some("/opt/chrome".to_string()));
+    }
+
+    #[test]
+    fn preferred_ignored_when_missing_falls_back_to_env() {
+        let got = resolve(
+            Some("/opt/missing"),
+            &|k| (k == "CHROME").then(|| "/env/chrome".to_string()),
+            &["/cand/chrome".into()],
+            &|p| p == "/env/chrome",
+        );
+        assert_eq!(got, Some("/env/chrome".to_string()));
+    }
+
+    #[test]
+    fn falls_back_to_first_existing_candidate() {
+        let got = resolve(
+            None,
+            &|_| None,
+            &["/a/chrome".into(), "/b/chrome".into()],
+            &|p| p == "/b/chrome",
+        );
+        assert_eq!(got, Some("/b/chrome".to_string()));
+    }
+
+    #[test]
+    fn returns_none_when_nothing_exists() {
+        let got = resolve(None, &|_| None, &["/a".into()], &|_| false);
+        assert_eq!(got, None);
+    }
+
+    #[test]
+    fn empty_preferred_and_empty_env_are_skipped() {
+        let got = resolve(
+            Some(""),
+            &|_| Some(String::new()),
+            &["/c/chrome".into()],
+            &|p| p == "/c/chrome",
+        );
+        assert_eq!(got, Some("/c/chrome".to_string()));
+    }
 }
