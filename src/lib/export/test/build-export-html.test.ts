@@ -12,6 +12,7 @@ describe("buildExportHtml", () => {
     expect(html).toContain("page one")
     expect(html).toContain("page two")
     expect(html).toContain("break-after: page")
+    expect(html).toContain("box-sizing: border-box")
   })
 
   it("注入规则 CSS 与 @page(默认 A4 portrait,margin 0)", () => {

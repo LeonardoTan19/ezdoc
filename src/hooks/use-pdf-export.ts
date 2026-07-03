@@ -63,7 +63,6 @@ export function usePdfExport() {
           html,
           outputPath,
           chromiumPath: undefined,
-          pageSize: pageConfig?.size ?? "A4",
           orientation: pageConfig?.orientation ?? "portrait",
           printBackground: true,
         },

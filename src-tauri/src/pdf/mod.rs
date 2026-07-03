@@ -34,7 +34,6 @@ pub struct ExportPdfArgs {
     pub output_path: String,
     #[serde(default)]
     pub chromium_path: Option<String>,
-    pub page_size: String,
     pub orientation: String,
     #[serde(default)]
     pub print_background: bool,

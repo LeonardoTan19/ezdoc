@@ -133,3 +133,35 @@ async fn render_page(
         .map_err(|_| PdfError::WriteFailed)?;
     Ok(bytes.len() as u64)
 }
+
+#[cfg(test)]
+mod integration {
+    use super::*;
+    use crate::pdf::ExportPdfArgs;
+
+    // 真实端到端:需本机存在 Chromium。默认 ignore,显式运行:
+    //   CHROME=<path> cargo test pdf::render -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn exports_real_pdf() {
+        let out = std::env::temp_dir().join("ezdoc-e2e-export.pdf");
+        let args = ExportPdfArgs {
+            html: "<!doctype html><html><body><h1>ezdoc PDF e2e</h1>\
+                   <p>headless chromium render test</p></body></html>"
+                .into(),
+            output_path: out.to_string_lossy().into_owned(),
+            chromium_path: std::env::var("CHROME").ok(),
+            orientation: "portrait".into(),
+            print_background: true,
+        };
+
+        let res = export(args).await.expect("export should succeed");
+        assert!(res.bytes_written > 0, "pdf should be non-empty");
+
+        let disk = std::fs::read(&out).expect("pdf file should exist");
+        assert_eq!(disk.len() as u64, res.bytes_written);
+        assert!(disk.starts_with(b"%PDF-"), "output should be a PDF");
+        eprintln!("wrote {} bytes to {}", res.bytes_written, out.display());
+        let _ = std::fs::remove_file(&out);
+    }
+}
