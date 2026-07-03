@@ -1,0 +1,23 @@
+import { describe, it, expect } from "vitest"
+import { collectRenderedPages } from "../use-pdf-export"
+
+describe("collectRenderedPages", () => {
+  it("提取每个 .paper-sheet 的内容 div 的 innerHTML", () => {
+    const root = document.createElement("div")
+    root.innerHTML = `
+      <div class="paper-stack">
+        <article class="paper-sheet"><div><p>one</p></div><div class="paper-pagination">1</div></article>
+        <article class="paper-sheet"><div><p>two</p></div></article>
+      </div>`
+    const pages = collectRenderedPages(root)
+    expect(pages).toHaveLength(2)
+    expect(pages[0]).toContain("<p>one</p>")
+    expect(pages[0]).not.toContain("paper-pagination")
+    expect(pages[1]).toContain("<p>two</p>")
+  })
+
+  it("无 paper-sheet 时返回空数组", () => {
+    const root = document.createElement("div")
+    expect(collectRenderedPages(root)).toEqual([])
+  })
+})
