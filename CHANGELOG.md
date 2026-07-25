@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-07-25
+
+### Added
+
+- **pdf:** browser export support and chromium availability detection (2ef76f5)
+
+### Commits
+
+- 2ef76f5 feat(pdf): browser export support and chromium availability detection
+
 ## [0.1.3] - 2026-07-25
 
 ### Added
@@ -126,7 +136,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.0...v0.1.1
