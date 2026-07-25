@@ -118,9 +118,11 @@ export function usePdfExport() {
         return
       }
       w.document.write(html)
-      w.document.close()
       // 等待样式加载完成后自动弹出打印对话框
+      // 注意：onload 必须在 close() 之前绑定，否则 Edge 等浏览器
+      // 可能同步触发 load 事件，导致 print() 永远不会被调用。
       w.onload = () => w.print()
+      w.document.close()
     }
   }, [isTauriEnv, getRuleCssText, pageConfig, title, chromiumPath, t])
 

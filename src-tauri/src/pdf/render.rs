@@ -62,12 +62,24 @@ async fn run_headless(
     landscape: bool,
     print_background: bool,
 ) -> Result<u64, PdfError> {
-    // 构造 BrowserConfig:自定义可执行文件 + headless(default builder 即 headless)。
+    // 按 PID 独立 user-data-dir，避免 SingletonLock 残留导致 exit code 21
+    let user_data_dir =
+        std::env::temp_dir().join(format!("ezdoc-chromium-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user_data_dir);
+
     #[allow(unused_mut)]
-    let mut builder = BrowserConfig::builder().chrome_executable(chrome);
+    let mut builder = BrowserConfig::builder()
+        .new_headless_mode()
+        .chrome_executable(chrome)
+        .user_data_dir(&user_data_dir)
+        .arg("--no-default-browser-check");
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         builder = builder.arg("--no-sandbox");
+    }
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.arg("--disable-gpu");
     }
     let config = builder
         .build()
@@ -77,7 +89,6 @@ async fn run_headless(
         .await
         .map_err(|_| PdfError::ChromiumLaunchFailed)?;
 
-    // 驱动事件循环;handler 任务在 browser 关闭后自然结束。
     let handle = tokio::spawn(async move {
         while let Some(event) = handler.next().await {
             if event.is_err() {
@@ -88,9 +99,9 @@ async fn run_headless(
 
     let result = render_page(&browser, file_url, output_path, landscape, print_background).await;
 
-    // 确定性清理:无论成功失败都关浏览器、等 handler 结束。
     let _ = browser.close().await;
     let _ = handle.await;
+    let _ = std::fs::remove_dir_all(&user_data_dir);
     result
 }
 
