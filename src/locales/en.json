@@ -56,7 +56,10 @@
 		"formatOl": "Numbered List",
 		"formatOlTitle": "Numbered List",
 		"toggleLineWrap": "Toggle word wrap",
-		"formatGroupAria": "Formatting tools"
+		"formatGroupAria": "Formatting tools",
+		"settings": "Settings",
+		"unsaved": "Unsaved",
+		"savedAt": "Saved {{time}}"
 	},
 	"exportDialog": {
 		"aria": "Export Document",
@@ -88,6 +91,19 @@
 	"settings": {
 		"dialogAria": "Rule configuration",
 		"title": "Settings Center",
+		"loading": "Loading...",
+		"tabRule": "Rule",
+		"tabEditor": "Editor",
+		"editorGroup": "Editor",
+		"editorFontSize": "Font size (px)",
+		"editorTabSize": "Tab size",
+		"editorLineNumbers": "Show line numbers",
+		"editorWordWrap": "Word wrap",
+		"previewGroup": "Preview",
+		"previewZoom": "Zoom (%)",
+		"autoSaveGroup": "Auto-save",
+		"autoSaveEnabled": "Enable auto-save",
+		"autoSaveInterval": "Interval (seconds)",
 		"close": "Close",
 		"basic": "Basic",
 		"ruleName": "Rule Name",
@@ -153,7 +169,12 @@
 		"cancel": "Cancel",
 		"saving": "Saving...",
 		"saveAndApply": "Save and Apply",
-		"saveFailed": "Save failed, please check your input format"
+		"saveFailed": "Save failed, please check your input format",
+		"navAria": "Settings sections",
+		"searchPlaceholder": "Search settings",
+		"searchEmpty": "No matching settings",
+		"selectSection": "Pick a section on the left",
+		"resetField": "Reset to the standard default"
 	},
 	"codemirror": {
 		"editorAria": "Official document Markdown editor",
@@ -246,11 +267,11 @@
 		"page": "Page",
 		"pagination": "Pagination",
 		"parser": "Parser",
-		"body": "body",
-		"h1": "h1",
-		"h2": "h2",
-		"h3": "h3",
-		"h4": "h4",
+		"body": "Body",
+		"h1": "Heading 1",
+		"h2": "Heading 2",
+		"h3": "Heading 3",
+		"h4": "Heading 4",
 		"fonts": "Fonts",
 		"latinFamily": "Latin Font",
 		"cjkFamily": "CJK Font",
@@ -293,7 +314,8 @@
 		"typographer": "Typography",
 		"headingNumbering": "Heading Numbering",
 		"disabledSyntax": "Disabled Syntax (comma separated)",
-		"localStyleAliases": "Local Style Aliases"
+		"localStyleAliases": "Local Style Aliases",
+		"charsPerLine": "Characters per line"
 	},
 	"errors": {
 		"common": {
@@ -370,5 +392,25 @@
 		"paginator": {
 			"paginateFailed": "Pagination failed:"
 		}
+	},
+	"settingsNav": {
+		"basic": "Basic",
+		"content": "Content levels",
+		"page": "Page",
+		"pagination": "Page numbers",
+		"parser": "Parser",
+		"editor": "Editor & preview"
+	},
+	"fontPreset": {
+		"fangsong": "FangSong (仿宋_GB2312)",
+		"heiti": "HeiTi (SimHei)",
+		"kaiti": "KaiTi (楷体_GB2312)",
+		"xiaobiaosong": "FZXiaoBiaoSong",
+		"songti": "SongTi (SimSun)",
+		"timesNewRoman": "Times New Roman",
+		"arial": "Arial",
+		"georgia": "Georgia",
+		"courier": "Courier New",
+		"custom": "Custom"
 	}
 }

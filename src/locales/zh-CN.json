@@ -56,7 +56,10 @@
 		"formatOl": "有序列表",
 		"formatOlTitle": "有序列表",
 		"toggleLineWrap": "切换自动换行",
-		"formatGroupAria": "格式化工具"
+		"formatGroupAria": "格式化工具",
+		"settings": "设置",
+		"unsaved": "未保存",
+		"savedAt": "已保存 {{time}}"
 	},
 	"exportDialog": {
 		"aria": "导出文档",
@@ -88,6 +91,19 @@
 	"settings": {
 		"dialogAria": "规则配置",
 		"title": "配置中心",
+		"loading": "加载中...",
+		"tabRule": "规则",
+		"tabEditor": "编辑器",
+		"editorGroup": "编辑器",
+		"editorFontSize": "字号（px）",
+		"editorTabSize": "Tab 宽度",
+		"editorLineNumbers": "显示行号",
+		"editorWordWrap": "自动换行",
+		"previewGroup": "预览",
+		"previewZoom": "缩放（%）",
+		"autoSaveGroup": "自动保存",
+		"autoSaveEnabled": "启用自动保存",
+		"autoSaveInterval": "间隔（秒）",
 		"close": "关闭",
 		"basic": "基础",
 		"ruleName": "标准名称",
@@ -153,7 +169,12 @@
 		"cancel": "取消",
 		"saving": "保存中...",
 		"saveAndApply": "保存并应用",
-		"saveFailed": "保存失败，请检查输入格式"
+		"saveFailed": "保存失败，请检查输入格式",
+		"navAria": "设置分区导航",
+		"searchPlaceholder": "搜索设置项",
+		"searchEmpty": "没有匹配的设置项",
+		"selectSection": "从左侧选择一个分区",
+		"resetField": "恢复为标准默认值"
 	},
 	"codemirror": {
 		"editorAria": "公文 Markdown 编辑器",
@@ -246,11 +267,11 @@
 		"page": "Page",
 		"pagination": "Pagination",
 		"parser": "Parser",
-		"body": "body",
-		"h1": "h1",
-		"h2": "h2",
-		"h3": "h3",
-		"h4": "h4",
+		"body": "正文",
+		"h1": "标题 H1",
+		"h2": "标题 H2",
+		"h3": "标题 H3",
+		"h4": "标题 H4",
 		"fonts": "字体",
 		"latinFamily": "Latin 字体",
 		"cjkFamily": "CJK 字体",
@@ -293,7 +314,8 @@
 		"typographer": "排版增强",
 		"headingNumbering": "标题编号",
 		"disabledSyntax": "禁用语法（逗号分隔）",
-		"localStyleAliases": "本地样式别名"
+		"localStyleAliases": "本地样式别名",
+		"charsPerLine": "每行字数"
 	},
 	"errors": {
 		"common": {
@@ -370,5 +392,25 @@
 		"paginator": {
 			"paginateFailed": "分页失败:"
 		}
+	},
+	"settingsNav": {
+		"basic": "基础",
+		"content": "内容层级",
+		"page": "页面",
+		"pagination": "页码",
+		"parser": "解析器",
+		"editor": "编辑器与预览"
+	},
+	"fontPreset": {
+		"fangsong": "仿宋（仿宋_GB2312）",
+		"heiti": "黑体（SimHei）",
+		"kaiti": "楷体（楷体_GB2312）",
+		"xiaobiaosong": "方正小标宋",
+		"songti": "宋体（SimSun）",
+		"timesNewRoman": "Times New Roman",
+		"arial": "Arial",
+		"georgia": "Georgia",
+		"courier": "Courier New",
+		"custom": "自定义"
 	}
 }

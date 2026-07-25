@@ -2,14 +2,13 @@ import { useEffect, useRef, useImperativeHandle, forwardRef } from "react"
 import { EditorView } from "@codemirror/view"
 import { undo, redo, undoDepth, redoDepth } from "@codemirror/commands"
 import { createEditorState } from "./core/build-extensions"
-import {
-  lineWrapCompartment,
-  isLineWrapEnabled,
-} from "./core/features/line-wrap"
+import { applyEditorSettings } from "./core/features/editor-config"
 import {
   executeFormat,
   type FormatAction,
 } from "./core/features/format-commands"
+import { useSettingsStore } from "@/stores/settings-store"
+import type { EditorSettings } from "@/stores/settings-store"
 
 interface CodeMirrorReactProps {
   value: string
@@ -22,8 +21,6 @@ export interface CodeMirrorHandle {
   canUndo: () => boolean
   canRedo: () => boolean
   format: (action: FormatAction) => boolean
-  toggleLineWrap: () => void
-  getLineWrap: () => boolean
 }
 
 const CodeMirrorReact = forwardRef<CodeMirrorHandle, CodeMirrorReactProps>(
@@ -31,6 +28,11 @@ const CodeMirrorReact = forwardRef<CodeMirrorHandle, CodeMirrorReactProps>(
     const containerRef = useRef<HTMLDivElement>(null)
     const viewRef = useRef<EditorView | null>(null)
     const onChangeRef = useRef(onChange)
+
+    const editorSettings = useSettingsStore((s) => s.editorSettings)
+    // Snapshot of the settings the view was last configured with, so the
+    // effect below only reconfigures compartments that actually changed.
+    const appliedSettingsRef = useRef<EditorSettings | null>(null)
 
     useEffect(() => {
       onChangeRef.current = onChange
@@ -57,41 +59,42 @@ const CodeMirrorReact = forwardRef<CodeMirrorHandle, CodeMirrorReactProps>(
         if (!viewRef.current) return false
         return executeFormat(viewRef.current, action)
       },
-      toggleLineWrap: () => {
-        const view = viewRef.current
-        if (!view) return
-        const currentlyWrapped = isLineWrapEnabled(view.state)
-        view.dispatch({
-          effects: lineWrapCompartment.reconfigure(
-            currentlyWrapped ? [] : EditorView.lineWrapping
-          ),
-        })
-      },
-      getLineWrap: () => {
-        if (!viewRef.current) return false
-        return isLineWrapEnabled(viewRef.current.state)
-      },
     }))
 
     useEffect(() => {
       if (!containerRef.current) return
+      // Read the store directly: the mount effect wants the latest settings
+      // without listing them as a dependency (that would rebuild the view).
+      const initialSettings = useSettingsStore.getState().editorSettings
       const state = createEditorState({
         content: value,
         onChange: (newValue: string) => {
           onChangeRef.current(newValue)
         },
+        settings: initialSettings,
       })
       const view = new EditorView({
         state,
         parent: containerRef.current,
       })
       viewRef.current = view
+      appliedSettingsRef.current = initialSettings
       return () => {
         view.destroy()
         viewRef.current = null
+        appliedSettingsRef.current = null
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
+
+    // Apply editor settings changes (font size, line numbers, tab size, wrap)
+    // to the live view without rebuilding it.
+    useEffect(() => {
+      const view = viewRef.current
+      if (!view) return
+      applyEditorSettings(view, appliedSettingsRef.current, editorSettings)
+      appliedSettingsRef.current = editorSettings
+    }, [editorSettings])
 
     useEffect(() => {
       const view = viewRef.current

@@ -1,22 +1,18 @@
-import { useState, useCallback } from "react"
+import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { TextWrapIcon } from "@hugeicons/core-free-icons"
-import type { CodeMirrorHandle } from "../CodeMirrorReact"
+import { useSettingsStore } from "@/stores/settings-store"
 
-interface LineWrapToggleProps {
-  editorRef: React.RefObject<CodeMirrorHandle | null>
-}
-
-export function LineWrapToggle({ editorRef }: LineWrapToggleProps) {
+export function LineWrapToggle() {
   const { t } = useTranslation()
-  const [isWrapped, setIsWrapped] = useState(true)
+  const isWrapped = useSettingsStore((s) => s.editorSettings.wordWrap)
+  const updateEditorSettings = useSettingsStore((s) => s.updateEditorSettings)
 
   const handleToggle = useCallback(() => {
-    editorRef.current?.toggleLineWrap()
-    setIsWrapped(editorRef.current?.getLineWrap() ?? true)
-  }, [editorRef])
+    updateEditorSettings({ wordWrap: !isWrapped })
+  }, [isWrapped, updateEditorSettings])
 
   return (
     <Button

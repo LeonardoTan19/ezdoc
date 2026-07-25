@@ -9,6 +9,7 @@ export * from './content-schemas'
 export * from './page-schemas'
 export * from './parser-schemas'
 export * from './pagination-schemas'
+export * from './schema-traversal'
 
 export const RuleConfigSchema = z.object({
   name: z.string().min(1, 'Rule name must be non-empty'),

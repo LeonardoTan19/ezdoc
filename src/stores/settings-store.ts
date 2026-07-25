@@ -1,9 +1,9 @@
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { create } from "zustand"
+import { persist } from "zustand/middleware"
 
-const SETTINGS_STORAGE_KEY = 'ezdoc-settings'
+const SETTINGS_STORAGE_KEY = "ezdoc-settings"
 
-export type ColorMode = 'light' | 'dark'
+export type ColorMode = "light" | "dark"
 
 export interface EditorSettings {
   fontSize: number
@@ -30,7 +30,7 @@ interface SettingsState {
 }
 
 const DEFAULT_EDITOR: EditorSettings = {
-  fontSize: 14,
+  fontSize: 18,
   lineNumbers: true,
   wordWrap: true,
   tabSize: 2,
@@ -43,6 +43,30 @@ const DEFAULT_PREVIEW: PreviewSettings = {
 const DEFAULT_AUTO_SAVE = true
 const DEFAULT_AUTO_SAVE_INTERVAL = 30000
 
+/**
+ * Bounds for the numeric settings, matching the min/max on their form inputs.
+ * Clamping happens here rather than only in the form because this is the
+ * persistence boundary: a value like `zoom: 0` (an emptied number input yields
+ * `Number("") === 0`) would otherwise be written to localStorage and blank the
+ * preview until storage is cleared by hand.
+ */
+const LIMITS = {
+  fontSize: { min: 8, max: 48 },
+  tabSize: { min: 1, max: 8 },
+  zoom: { min: 30, max: 200 },
+} as const
+
+/** Clamp into range; non-finite input falls back to the previous value. */
+function clamp(
+  value: number,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, value))
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -52,11 +76,43 @@ export const useSettingsStore = create<SettingsState>()(
       autoSaveInterval: DEFAULT_AUTO_SAVE_INTERVAL,
 
       updateEditorSettings(settings) {
-        set((s) => ({ editorSettings: { ...s.editorSettings, ...settings } }))
+        set((s) => {
+          const merged = { ...s.editorSettings, ...settings }
+          return {
+            editorSettings: {
+              ...merged,
+              fontSize: clamp(
+                merged.fontSize,
+                s.editorSettings.fontSize,
+                LIMITS.fontSize.min,
+                LIMITS.fontSize.max
+              ),
+              tabSize: clamp(
+                merged.tabSize,
+                s.editorSettings.tabSize,
+                LIMITS.tabSize.min,
+                LIMITS.tabSize.max
+              ),
+            },
+          }
+        })
       },
 
       updatePreviewSettings(settings) {
-        set((s) => ({ previewSettings: { ...s.previewSettings, ...settings } }))
+        set((s) => {
+          const merged = { ...s.previewSettings, ...settings }
+          return {
+            previewSettings: {
+              ...merged,
+              zoom: clamp(
+                merged.zoom,
+                s.previewSettings.zoom,
+                LIMITS.zoom.min,
+                LIMITS.zoom.max
+              ),
+            },
+          }
+        })
       },
 
       setAutoSave(enabled) {
@@ -69,9 +125,14 @@ export const useSettingsStore = create<SettingsState>()(
       },
 
       resetSettings() {
-        set({ editorSettings: { ...DEFAULT_EDITOR }, previewSettings: { ...DEFAULT_PREVIEW }, autoSave: DEFAULT_AUTO_SAVE, autoSaveInterval: DEFAULT_AUTO_SAVE_INTERVAL })
+        set({
+          editorSettings: { ...DEFAULT_EDITOR },
+          previewSettings: { ...DEFAULT_PREVIEW },
+          autoSave: DEFAULT_AUTO_SAVE,
+          autoSaveInterval: DEFAULT_AUTO_SAVE_INTERVAL,
+        })
       },
     }),
-    { name: SETTINGS_STORAGE_KEY },
-  ),
+    { name: SETTINGS_STORAGE_KEY }
+  )
 )

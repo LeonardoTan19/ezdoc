@@ -1,7 +1,9 @@
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { File01Icon } from "@hugeicons/core-free-icons"
+import { File01Icon, Settings01Icon } from "@hugeicons/core-free-icons"
+import { SettingsOverlay } from "@/components/settings/SettingsOverlay"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -23,6 +25,7 @@ export function Toolbar({ editorRef }: ToolbarProps) {
   const { t } = useTranslation()
   const { importFile, exportMarkdown, exportHtml } = useFileSystem()
   const { exportPdf, isSupported: pdfSupported } = usePdfExport()
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const handleImport = async () => {
     const input = document.createElement("input")
@@ -108,7 +111,22 @@ export function Toolbar({ editorRef }: ToolbarProps) {
       <span className="mx-1 h-4 w-px bg-border" />
 
       {/* Line-wrap toggle */}
-      <LineWrapToggle editorRef={editorRef} />
+      <LineWrapToggle />
+
+      <span className="mx-1 h-4 w-px bg-border" />
+
+      {/* Settings */}
+      <Button
+        variant="ghost"
+        size="sm"
+        title={t("toolbar.settings")}
+        aria-label={t("toolbar.settings")}
+        onClick={() => setSettingsOpen(true)}
+      >
+        <HugeiconsIcon icon={Settings01Icon} />
+      </Button>
+
+      <SettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }

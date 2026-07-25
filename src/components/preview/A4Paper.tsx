@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef } from 'react'
 import { usePaginator } from '@/hooks/use-paginator'
 import { getPaginationText, getPaginationInlineStyle } from '@/hooks/use-pagination-display'
 import { useRuleStore } from '@/stores/rule-store'
+import { useSettingsStore } from '@/stores/settings-store'
 
 interface A4PaperProps {
   html: string
@@ -9,40 +10,21 @@ interface A4PaperProps {
 
 export function A4Paper({ html }: A4PaperProps) {
   const ruleStore = useRuleStore()
+  const previewZoom = useSettingsStore((s) => s.previewSettings.zoom)
   const { pages, pageMetas, paginate, measureRef } = usePaginator()
   const stageRef = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
 
   const drag = useRef({ active: false, startX: 0, startY: 0, startLeft: 0, startTop: 0 })
 
-  const updateScale = useCallback(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    const sheet = stage.querySelector('.paper-sheet') as HTMLElement | null
-    if (!sheet) return
-    const available = stage.clientWidth - 48
-    const paperWidth = sheet.offsetWidth
-    if (available <= 0 || paperWidth <= 0) { setScale(1); return }
-    const next = Math.min(1, available / paperWidth)
-    setScale(Number.isFinite(next) ? Math.max(next, 0.45) : 1)
-  }, [])
+  // Preview scale is the user zoom only. The paper deliberately does NOT
+  // fit-to-width: resizing the split pane must not change the rendered size,
+  // since the preview mirrors a fixed-width printed page.
+  const scale = previewZoom / 100
 
   useEffect(() => {
     paginate(html)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, ruleStore.compiledRule, ruleStore.currentRule?.pagination])
-
-  useEffect(() => {
-    const onResize = () => updateScale()
-    const observer = new ResizeObserver(() => updateScale())
-    if (stageRef.current) observer.observe(stageRef.current)
-    window.addEventListener('resize', onResize)
-    updateScale()
-    return () => {
-      window.removeEventListener('resize', onResize)
-      observer.disconnect()
-    }
-  }, [updateScale])
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return

@@ -245,6 +245,13 @@ body {
 }
 
 @layer base {
+  /* Preview scale: the user zoom percentage, set as --preview-scale on
+     .paper-stage by A4Paper. `zoom` (not transform) so the scrollable area
+     tracks the scaled size. Defaults to 1 when unset. */
+  .paper-stack {
+    zoom: var(--preview-scale, 1);
+  }
+
   /* Scrollbar theming — uses design tokens so thumb and track follow light/dark. */
   ::-webkit-scrollbar {
     width: 6px;
@@ -290,7 +297,7 @@ body {
   .cm-editor {
     background: var(--background) !important;
     color: var(--foreground) !important;
-    font-size: 125%;
+    /* font-size is driven by the editor fontSize setting (fontSizeCompartment) */
   }
   .cm-gutters {
     background: var(--background) !important;

@@ -5,6 +5,7 @@ import { useDocStore } from '@/stores/doc-store'
 import { useStyleInjector } from '@/hooks/use-style-injector'
 import { useMarkdown } from '@/hooks/use-markdown'
 import { useSplitPane } from '@/hooks/use-split-pane'
+import { useAutoSave } from '@/hooks/use-auto-save'
 import CodeMirrorReact from '@/components/editor/CodeMirrorReact'
 import type { CodeMirrorHandle } from '@/components/editor/CodeMirrorReact'
 import { A4Paper } from '@/components/preview/A4Paper'
@@ -28,6 +29,9 @@ export function App() {
 
   // Markdown parsing (auto watches docStore.content)
   useMarkdown()
+
+  // Auto-save on the configured interval
+  useAutoSave()
 
   // Split pane
   const { workspaceRef, workspaceStyle, startResize } = useSplitPane({ minPanelWidth: 360 })
