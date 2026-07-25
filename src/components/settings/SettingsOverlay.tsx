@@ -1,6 +1,9 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Dialog } from "radix-ui"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Upload01Icon, Download01Icon } from "@hugeicons/core-free-icons"
+import { stringify as yamlStringify } from "yaml"
 import { RuleConfigSchema, traverseSchema } from "@/engine/schema"
 import type { RuleConfig } from "@/engine"
 import { useRuleStore } from "@/stores/rule-store"
@@ -21,6 +24,7 @@ import {
   type SettingsNavEntry,
   type SettingsSection,
 } from "./nav-sections"
+import { parseRuleYaml } from "@/engine/schema/yaml-mapper"
 import { buildLevelTemplate } from "./level-template"
 
 function clone<T>(value: T): T {
@@ -49,14 +53,48 @@ function bootstrapDraft(): SettingsDraft {
     .availableRules.find((r) => r.name === rule?.name)
   const s = useSettingsStore.getState()
 
+  // Prefer editor settings stored alongside the rule (imported YAML) over the
+  // settings store, then fall back to defaults from the settings store.
+  const ruleEditor = rule?.editor as Record<string, unknown> | undefined
+  const rulePreview = rule?.preview as Record<string, unknown> | undefined
+  const ruleAutoSave = rule?.autoSave as Record<string, unknown> | undefined
+
   return {
     rule: rule ? (clone(rule) as Record<string, unknown>) : null,
     baseline: builtin ? (clone(builtin) as Record<string, unknown>) : null,
     editor: {
-      editorSettings: clone(s.editorSettings),
-      previewSettings: clone(s.previewSettings),
-      autoSave: s.autoSave,
-      autoSaveInterval: s.autoSaveInterval,
+      editorSettings: {
+        fontSize:
+          typeof ruleEditor?.fontSize === "number"
+            ? ruleEditor.fontSize
+            : s.editorSettings.fontSize,
+        lineNumbers:
+          typeof ruleEditor?.lineNumbers === "boolean"
+            ? ruleEditor.lineNumbers
+            : s.editorSettings.lineNumbers,
+        wordWrap:
+          typeof ruleEditor?.wordWrap === "boolean"
+            ? ruleEditor.wordWrap
+            : s.editorSettings.wordWrap,
+        tabSize:
+          typeof ruleEditor?.tabSize === "number"
+            ? ruleEditor.tabSize
+            : s.editorSettings.tabSize,
+      },
+      previewSettings: {
+        zoom:
+          typeof rulePreview?.zoom === "number"
+            ? rulePreview.zoom
+            : s.previewSettings.zoom,
+      },
+      autoSave:
+        typeof ruleAutoSave?.enabled === "boolean"
+          ? ruleAutoSave.enabled
+          : s.autoSave,
+      autoSaveInterval:
+        typeof ruleAutoSave?.interval === "number"
+          ? ruleAutoSave.interval
+          : s.autoSaveInterval,
     },
   }
 }
@@ -74,6 +112,8 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const descriptors = useMemo(() => traverseSchema(RuleConfigSchema), [])
 
@@ -159,12 +199,110 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     setSelectedId(`content.${trimmed}`)
   }
 
+  const handleExport = () => {
+    if (!draft.rule) return
+    // editor / preview / autoSave are now proper fields of the rule schema,
+    // so the YAML output is a complete, self-contained export.
+    const yaml = yamlStringify(draft.rule, { lineWidth: 0 })
+    const name =
+      typeof draft.rule.name === "string"
+        ? draft.rule.name
+        : "ezdoc-rule"
+    const filename = `${name.replace(/[^a-zA-Z0-9一-鿿_-]/g, "_")}.yaml`
+    const blob = new Blob([yaml], { type: "text/yaml;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImportClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    try {
+      const text = await file.text()
+      const parsed = parseRuleYaml(text)
+      const rule = parsed as Record<string, unknown>
+
+      // Extract editor / preview / autosave from the imported rule.
+      const editor = rule.editor as Record<string, unknown> | undefined
+      const preview = rule.preview as Record<string, unknown> | undefined
+      const autoSaveConfig = rule.autoSave as Record<string, unknown> | undefined
+
+      const editorSettings = {
+        fontSize:
+          typeof editor?.fontSize === "number"
+            ? editor.fontSize
+            : draft.editor.editorSettings.fontSize,
+        lineNumbers:
+          typeof editor?.lineNumbers === "boolean"
+            ? editor.lineNumbers
+            : draft.editor.editorSettings.lineNumbers,
+        wordWrap:
+          typeof editor?.wordWrap === "boolean"
+            ? editor.wordWrap
+            : draft.editor.editorSettings.wordWrap,
+        tabSize:
+          typeof editor?.tabSize === "number"
+            ? editor.tabSize
+            : draft.editor.editorSettings.tabSize,
+      }
+      const previewSettings = {
+        zoom:
+          typeof preview?.zoom === "number"
+            ? preview.zoom
+            : draft.editor.previewSettings.zoom,
+      }
+      const autoSave =
+        typeof autoSaveConfig?.enabled === "boolean"
+          ? autoSaveConfig.enabled
+          : draft.editor.autoSave
+      const autoSaveInterval =
+        typeof autoSaveConfig?.interval === "number"
+          ? autoSaveConfig.interval
+          : draft.editor.autoSaveInterval
+
+      setDraft({
+        rule,
+        baseline: null,
+        editor: { editorSettings, previewSettings, autoSave, autoSaveInterval },
+      })
+      setSelectedId("basic")
+      setError("")
+    } catch {
+      setError(t("settings.importFailed"))
+    } finally {
+      // Reset so re-importing the same file re-fires onChange.
+      if (fileInputRef.current) fileInputRef.current.value = ""
+    }
+  }
+
   const handleSave = () => {
     if (!draft.rule) return
     setSaving(true)
     setError("")
     try {
-      const parsed = RuleConfigSchema.safeParse(draft.rule)
+      // Merge editor / preview / autoSave into the rule so the persisted
+      // YAML is a complete, self-contained export snapshot.
+      const merged = {
+        ...draft.rule,
+        editor: { ...draft.editor.editorSettings },
+        preview: { ...draft.editor.previewSettings },
+        autoSave: {
+          enabled: draft.editor.autoSave,
+          interval: draft.editor.autoSaveInterval,
+        },
+      }
+      const parsed = RuleConfigSchema.safeParse(merged)
       if (!parsed.success) {
         setError(
           parsed.error.issues
@@ -195,9 +333,39 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
   return (
     <>
       <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
-        <Dialog.Title className="text-base font-semibold">
-          {t("settings.title")}
-        </Dialog.Title>
+        <div className="flex items-center gap-2">
+          <Dialog.Title className="text-base font-semibold">
+            {t("settings.title")}
+          </Dialog.Title>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-xs text-muted-foreground"
+            onClick={handleExport}
+            disabled={!draft.rule}
+          >
+            <HugeiconsIcon icon={Download01Icon} className="size-3.5" />
+            {t("settings.exportRule")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-xs text-muted-foreground"
+            onClick={handleImportClick}
+          >
+            <HugeiconsIcon icon={Upload01Icon} className="size-3.5" />
+            {t("settings.importRule")}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".yaml,.yml"
+            className="hidden"
+            onChange={handleImportFile}
+          />
+        </div>
         <div className="flex gap-2">
           <Button
             type="button"
@@ -234,7 +402,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
 
           <div className="min-h-0 flex-1 overflow-auto p-4">
             {selected ? (
-              <div className="mx-auto grid max-w-2xl gap-3">
+              <div className="grid max-w-2xl gap-3">
                 <SectionHeader
                   section={selected}
                   label={labelFor(selected)}

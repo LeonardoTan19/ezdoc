@@ -150,3 +150,13 @@ parser:
     - blockquote
     - unorderedList
     - horizontalRule
+editor:
+  fontSize: 18
+  lineNumbers: true
+  wordWrap: true
+  tabSize: 2
+preview:
+  zoom: 100
+autoSave:
+  enabled: true
+  interval: 30000

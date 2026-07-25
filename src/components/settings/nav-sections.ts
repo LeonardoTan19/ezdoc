@@ -89,8 +89,16 @@ export function buildNavEntries(
   }
 
   // ── Remaining top-level objects: page, pagination, parser ──
+  // editor / preview / autoSave are part of the rule schema but rendered
+  // in the standalone Editor section rather than as schema-driven nav entries.
+  const EDITOR_RELATED = new Set(["editor", "preview", "autoSave"])
   for (const d of descriptors) {
-    if (d.fieldType !== "object" || d.path === "content") continue
+    if (
+      d.fieldType !== "object" ||
+      d.path === "content" ||
+      EDITOR_RELATED.has(d.path)
+    )
+      continue
     entries.push({
       id: d.path,
       labelKey: `settingsNav.${d.path}`,

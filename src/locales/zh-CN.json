@@ -174,7 +174,13 @@
 		"searchPlaceholder": "搜索设置项",
 		"searchEmpty": "没有匹配的设置项",
 		"selectSection": "从左侧选择一个分区",
-		"resetField": "恢复为标准默认值"
+		"resetField": "恢复为标准默认值",
+			"importRule": "导入规则",
+			"exportRule": "导出规则",
+			"importSuccess": "导入成功",
+			"importFailed": "导入失败，请检查文件格式",
+			"importInvalidRule": "导入的规则校验不通过: {details}",
+			"importNoRule": "文件中未找到有效的规则配置"
 	},
 	"codemirror": {
 		"editorAria": "公文 Markdown 编辑器",

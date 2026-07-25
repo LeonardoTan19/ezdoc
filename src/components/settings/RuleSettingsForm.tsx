@@ -41,7 +41,7 @@ export function RuleSettingsForm({
         {section.fields.map((descriptor) => (
           <section
             key={descriptor.path}
-            className="grid gap-2 rounded-lg border p-3"
+            className="grid gap-2"
           >
             <SchemaFormField descriptor={descriptor} />
           </section>

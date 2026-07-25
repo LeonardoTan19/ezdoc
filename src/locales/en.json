@@ -174,7 +174,13 @@
 		"searchPlaceholder": "Search settings",
 		"searchEmpty": "No matching settings",
 		"selectSection": "Pick a section on the left",
-		"resetField": "Reset to the standard default"
+		"resetField": "Reset to the standard default",
+			"importRule": "Import Rule",
+			"exportRule": "Export Rule",
+			"importSuccess": "Import successful",
+			"importFailed": "Import failed, check file format",
+			"importInvalidRule": "Imported rule validation failed: {details}",
+			"importNoRule": "No valid rule configuration found in file"
 	},
 	"codemirror": {
 		"editorAria": "Official document Markdown editor",

@@ -48,7 +48,7 @@ export function EditorSettingsForm({
 
   return (
     <div className="grid gap-3">
-      <section className="grid gap-2 rounded-lg border p-3">
+      <section className="grid gap-2">
         <span className="text-xs font-semibold text-muted-foreground">
           {t("settings.editorGroup")}
         </span>
@@ -98,7 +98,7 @@ export function EditorSettingsForm({
         </Label>
       </section>
 
-      <section className="grid gap-2 rounded-lg border p-3">
+      <section className="grid gap-2">
         <span className="text-xs font-semibold text-muted-foreground">
           {t("settings.previewGroup")}
         </span>
@@ -118,7 +118,7 @@ export function EditorSettingsForm({
         </label>
       </section>
 
-      <section className="grid gap-2 rounded-lg border p-3">
+      <section className="grid gap-2">
         <span className="text-xs font-semibold text-muted-foreground">
           {t("settings.autoSaveGroup")}
         </span>

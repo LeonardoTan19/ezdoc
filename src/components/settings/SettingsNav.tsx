@@ -1,6 +1,12 @@
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { PlusSignIcon, Search01Icon } from "@hugeicons/core-free-icons"
+import {
+  PlusSignIcon,
+  Search01Icon,
+  ChevronRightIcon,
+  ChevronDownIcon,
+} from "@hugeicons/core-free-icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -90,6 +96,21 @@ function SectionList({
 }: SectionListProps) {
   const { t } = useTranslation()
 
+  // Track which groups are collapsed. Groups start expanded (not in the set).
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+
+  const toggleGroup = (labelKey: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(labelKey)) {
+        next.delete(labelKey)
+      } else {
+        next.add(labelKey)
+      }
+      return next
+    })
+  }
+
   // The "add level" action belongs with the content group, so it is rendered
   // right after the last content section rather than in a global toolbar.
   const lastContentIndex = entries.reduce(
@@ -98,45 +119,82 @@ function SectionList({
     -1
   )
 
+  // Walk entries, tracking which group we are inside so items under a collapsed
+  // group can be hidden.
+  let currentGroup: string | null = null
+  const visible: boolean[] = entries.map(() => true)
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]
+    if (isGroup(entry)) {
+      currentGroup = entry.labelKey
+      continue
+    }
+    // Items nested under the current group are hidden when it is collapsed.
+    if (currentGroup && entry.depth > 0 && collapsed.has(currentGroup)) {
+      visible[i] = false
+    }
+    // A top-level item outside any group ends the group context.
+    if (entry.depth === 0) {
+      currentGroup = null
+    }
+  }
+
   return (
     <ul className="grid gap-0.5">
-      {entries.map((entry, index) => (
-        <li key={isGroup(entry) ? `group-${index}` : entry.id}>
-          {isGroup(entry) ? (
-            <span className="block px-2 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
-              {labelFor(entry)}
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onSelect(entry.id)}
-              aria-current={entry.id === selectedId ? "true" : undefined}
-              className={cn(
-                "w-full rounded-md px-2 py-1.5 text-left text-xs transition-colors",
-                entry.depth > 0 && "pl-5",
-                entry.id === selectedId
-                  ? "bg-accent font-medium text-accent-foreground"
-                  : "text-muted-foreground hover:bg-accent/50"
-              )}
-            >
-              {labelFor(entry)}
-            </button>
-          )}
+      {entries.map((entry, index) => {
+        if (!visible[index]) return null
 
-          {index === lastContentIndex && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="mt-0.5 w-full justify-start pl-5 text-xs text-muted-foreground"
-              onClick={onAddLevel}
-            >
-              <HugeiconsIcon icon={PlusSignIcon} className="size-3.5" />
-              {t("settings.addLevel")}
-            </Button>
-          )}
-        </li>
-      ))}
+        const isCollapsed = isGroup(entry) && collapsed.has(entry.labelKey)
+
+        return (
+          <li key={isGroup(entry) ? `group-${index}` : entry.id}>
+            {isGroup(entry) ? (
+              <button
+                type="button"
+                onClick={() => toggleGroup(entry.labelKey)}
+                className="flex w-full items-center justify-between px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {labelFor(entry)}
+                <HugeiconsIcon
+                  icon={isCollapsed ? ChevronRightIcon : ChevronDownIcon}
+                  className="size-3.5 shrink-0"
+                />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSelect(entry.id)}
+                aria-current={entry.id === selectedId ? "true" : undefined}
+                className={cn(
+                  "w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+                  entry.depth > 0 && "pl-5",
+                  entry.id === selectedId
+                    ? "bg-accent font-medium text-accent-foreground"
+                    : "text-muted-foreground hover:bg-accent/50"
+                )}
+              >
+                {labelFor(entry)}
+              </button>
+            )}
+
+            {/* The "add level" button is hidden when the content group is collapsed. */}
+            {index === lastContentIndex &&
+              !collapsed.has("settingsNav.content") && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-0.5 w-full justify-start pl-5 text-sm text-muted-foreground"
+                  onClick={onAddLevel}
+                >
+                  <HugeiconsIcon icon={PlusSignIcon} className="size-3.5" />
+                  {t("settings.addLevel")}
+                </Button>
+              )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -152,7 +210,7 @@ function SearchResults({
 
   if (hits.length === 0) {
     return (
-      <p className="px-2 py-3 text-xs text-muted-foreground">
+      <p className="px-2 py-3 text-sm text-muted-foreground">
         {t("settings.searchEmpty")}
       </p>
     )
@@ -165,7 +223,7 @@ function SearchResults({
           <button
             type="button"
             onClick={() => onSelect(hit.sectionId)}
-            className="w-full rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/50"
+            className="w-full rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-accent/50"
           >
             <span className="block text-foreground">{hit.label}</span>
             <span className="block truncate text-[0.6875rem]">
