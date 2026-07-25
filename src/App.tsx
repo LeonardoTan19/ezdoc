@@ -11,6 +11,7 @@ import type { CodeMirrorHandle } from '@/components/editor/CodeMirrorReact'
 import { A4Paper } from '@/components/preview/A4Paper'
 import { Toolbar } from '@/components/editor/Toolbar'
 import { StatusBar } from '@/components/editor/StatusBar'
+import { TooltipProvider } from '@/components/ui/tooltip'
 
 export function App() {
   const { t } = useTranslation()
@@ -48,6 +49,7 @@ export function App() {
   }, [content, setStoreContent])
 
   return (
+    <TooltipProvider>
     <div
       ref={workspaceRef}
       className="app-shell flex h-svh flex-col"
@@ -80,6 +82,7 @@ export function App() {
         </div>
       </div>
     </div>
+    </TooltipProvider>
   )
 }
 

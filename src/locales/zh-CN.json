@@ -39,6 +39,7 @@
 		"exportMarkdown": "导出 Markdown",
 		"exportHtml": "导出 HTML",
 		"exportPdf": "导出 PDF",
+		"pdfExportDisabled": "Chromium 浏览器不可用，请在设置中配置正确的浏览器路径",
 		"statsAria": "文档统计",
 		"wordCount": "字数 {{count}}",
 		"charCount": "字符 {{count}}",
@@ -180,7 +181,11 @@
 			"importSuccess": "导入成功",
 			"importFailed": "导入失败，请检查文件格式",
 			"importInvalidRule": "导入的规则校验不通过: {details}",
-			"importNoRule": "文件中未找到有效的规则配置"
+			"importNoRule": "文件中未找到有效的规则配置",
+			"pdfGroup": "PDF 导出",
+			"chromiumPath": "Chromium 浏览器路径",
+			"chromiumPathPlaceholder": "留空则自动检测",
+			"chromiumPathDetected": "已检测到:"
 	},
 	"codemirror": {
 		"editorAria": "公文 Markdown 编辑器",

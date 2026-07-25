@@ -95,6 +95,7 @@ function bootstrapDraft(): SettingsDraft {
         typeof ruleAutoSave?.interval === "number"
           ? ruleAutoSave.interval
           : s.autoSaveInterval,
+      chromiumPath: s.chromiumPath,
     },
   }
 }
@@ -274,7 +275,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       setDraft({
         rule,
         baseline: null,
-        editor: { editorSettings, previewSettings, autoSave, autoSaveInterval },
+        editor: { editorSettings, previewSettings, autoSave, autoSaveInterval, chromiumPath: draft.editor.chromiumPath },
       })
       setSelectedId("basic")
       setError("")
@@ -321,6 +322,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       settings.updatePreviewSettings(draft.editor.previewSettings)
       settings.setAutoSave(draft.editor.autoSave)
       settings.setAutoSaveInterval(draft.editor.autoSaveInterval)
+      settings.setChromiumPath(draft.editor.chromiumPath)
 
       onClose()
     } catch {
@@ -462,6 +464,7 @@ export function SettingsOverlay({ open, onOpenChange }: SettingsOverlayProps) {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-overlay/80 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         <Dialog.Content
           aria-label={t("settings.dialogAria")}
+          aria-describedby={undefined}
           className="fixed inset-0 z-50 flex flex-col bg-background text-foreground duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
         >
           <SettingsPanel onClose={() => onOpenChange(false)} />

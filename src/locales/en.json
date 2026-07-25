@@ -39,6 +39,7 @@
 		"exportMarkdown": "Export Markdown",
 		"exportHtml": "Export HTML",
 		"exportPdf": "Export PDF",
+		"pdfExportDisabled": "Chromium browser not available. Please configure the correct path in Settings.",
 		"statsAria": "Document stats",
 		"wordCount": "Words {{count}}",
 		"charCount": "Characters {{count}}",
@@ -180,7 +181,11 @@
 			"importSuccess": "Import successful",
 			"importFailed": "Import failed, check file format",
 			"importInvalidRule": "Imported rule validation failed: {details}",
-			"importNoRule": "No valid rule configuration found in file"
+			"importNoRule": "No valid rule configuration found in file",
+			"pdfGroup": "PDF Export",
+			"chromiumPath": "Chromium browser path",
+			"chromiumPathPlaceholder": "Leave empty for auto-detection",
+			"chromiumPathDetected": "Detected:"
 	},
 	"codemirror": {
 		"editorAria": "Official document Markdown editor",

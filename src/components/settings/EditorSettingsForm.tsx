@@ -1,7 +1,13 @@
+import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { FolderOpenIcon } from "@hugeicons/core-free-icons"
+import { open } from "@tauri-apps/plugin-dialog"
+import { isTauri, trackedInvoke } from "@/lib/tauri"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { Button } from "@/components/ui/button"
 import type { EditorSettings, PreviewSettings } from "@/stores/settings-store"
 
 export interface EditorSettingsDraft {
@@ -9,6 +15,7 @@ export interface EditorSettingsDraft {
   previewSettings: PreviewSettings
   autoSave: boolean
   autoSaveInterval: number
+  chromiumPath: string
 }
 
 interface EditorSettingsFormProps {
@@ -34,6 +41,28 @@ export function EditorSettingsForm({
   onChange,
 }: EditorSettingsFormProps) {
   const { t } = useTranslation()
+
+  // 自动检测系统 Chromium 路径，未手动设置时自动填入
+  useEffect(() => {
+    if (!isTauri()) return
+    // 用户已手动设置过路径 → 不覆盖
+    if (draft.chromiumPath.trim().length > 0) return
+
+    let cancelled = false
+    trackedInvoke<string | null>("detect_chromium")
+      .then((result) => {
+        if (!cancelled && result) {
+          onChange({ ...draft, chromiumPath: result })
+        }
+      })
+      .catch(() => {
+        // 检测失败，忽略
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const setEditor = (patch: Partial<EditorSettings>) =>
     onChange({
@@ -150,6 +179,44 @@ export function EditorSettingsForm({
           />
         </label>
       </section>
+
+      {isTauri() && (
+        <section className="grid gap-2">
+          <span className="text-xs font-semibold text-muted-foreground">
+            {t("settings.pdfGroup")}
+          </span>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            <span>{t("settings.chromiumPath")}</span>
+            <div className="flex gap-1">
+              <Input
+                type="text"
+                className="flex-1"
+                placeholder={t("settings.chromiumPathPlaceholder")}
+                value={draft.chromiumPath}
+                onChange={(e) =>
+                  onChange({ ...draft, chromiumPath: e.target.value })
+                }
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={async () => {
+                  const path = await open({
+                    title: t("settings.chromiumPath"),
+                  })
+                  if (path) {
+                    onChange({ ...draft, chromiumPath: path })
+                  }
+                }}
+              >
+                <HugeiconsIcon icon={FolderOpenIcon} className="size-3.5" />
+              </Button>
+            </div>
+          </label>
+        </section>
+      )}
     </div>
   )
 }
