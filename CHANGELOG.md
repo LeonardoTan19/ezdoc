@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-07-25
+
+### Added
+
+- **Settings**: redesigned in-window overlay with schema-driven nav, collapsible content groups, search, and YAML import/export with embedded editor/preview/autoSave config.
+- **PDF export**: headless Chromium rendering via CDP, file dialog integration, page number support, and error-code to i18n mapping.
+
+### Fixed
+
+- PDF: box-sizing reset in export CSS to prevent layout drift; correct page number inclusion; Windows-compatible `file://` URL construction.
+
+### Commits
+
+- 655ecbc feat(settings): polish nav UI, add collapsible groups, and YAML import/export
+- da5fe7b feat(settings): move settings in-window and redesign the rule editor
+- 95cefdd fix(pdf): include page numbers in exported PDF
+- 71ff331 fix(pdf): add box-sizing reset to export CSS and drop dead page_size arg
+- 12586fd feat(pdf): wire Export PDF into the file menu
+- 19f44c0 test(pdf): cover .paper-stack scoping excludes hidden measure sheet
+- dee7cef feat(pdf): add use-pdf-export hook and page collection
+- 50619e4 feat(pdf): add dialog plugin and save capability
+- a23fc12 fix(pdf): build file:// URL with Url::from_file_path for Windows correctness
+- b273f2d feat(pdf): implement headless Chromium rendering via CDP save_pdf
+- 7ed22a7 feat(pdf): implement Chromium path detection with tests
+- e55270a feat(pdf): scaffold Rust pdf module, deps, and command registration
+- 0b08969 feat(export): add PDF error-code to i18n mapping and messages
+- ab39556 style(export): format buildExportHtml files with prettier
+- cf24782 feat(export): add buildExportHtml pure function for PDF assembly
+
 ## [0.1.2] - 2026-06-21
 
 ### Added
@@ -97,7 +126,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/LeonardoTan19/ezdoc/releases/tag/v0.1.0
