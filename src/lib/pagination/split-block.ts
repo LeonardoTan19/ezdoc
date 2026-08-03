@@ -80,13 +80,21 @@ export function splitBlockByHeight(
     box.borderTop + box.paddingTop + box.borderBottom + box.paddingBottom
 
   const range = document.createRange()
-  /** 内容起点到 cut 的最后一个行盒底部，原布局坐标。 */
-  const bottomAt = (cut: number): number => {
+  /** 内容起点到 cut 的最后一个**字框**底部，原布局坐标。 */
+  const textBottomAt = (cut: number): number => {
     const position = plan.positionAt(cut)
     range.selectNodeContents(plan.container)
     range.setEnd(position.node, position.offset)
     return range.getBoundingClientRect().bottom
   }
+
+  const lastTextBottom = textBottomAt(plan.count)
+  const lineBoxOffset =
+    lastTextBottom < contentTop || lastTextBottom > contentBottom
+      ? 0
+      : contentBottom - lastTextBottom
+  /** 内容起点到 cut 的最后一个行盒底部，原布局坐标。 */
+  const bottomAt = (cut: number): number => textBottomAt(cut) + lineBoxOffset
 
   const originY = startCut === 0 ? contentTop : request.startY
   const limitY = originY + availableHeight - vExtra + tolerancePx
