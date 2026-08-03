@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { FolderOpenIcon } from "@hugeicons/core-free-icons"
@@ -42,18 +42,26 @@ export function EditorSettingsForm({
 }: EditorSettingsFormProps) {
   const { t } = useTranslation()
 
+  // draft/onChange 每次渲染都变，但探测只应在挂载时跑一次（否则每改一个
+  // 设置字段都会重新 invoke）。用 ref 持有最新值，把它们从依赖里摘出去。
+  // 这个 effect 声明在探测 effect 之前，挂载时先执行，因此探测读到的不是初值。
+  const latest = useRef({ draft, onChange })
+  useEffect(() => {
+    latest.current = { draft, onChange }
+  })
+
   // 自动检测系统 Chromium 路径，未手动设置时自动填入
   useEffect(() => {
     if (!isTauri()) return
     // 用户已手动设置过路径 → 不覆盖
-    if (draft.chromiumPath.trim().length > 0) return
+    if (latest.current.draft.chromiumPath.trim().length > 0) return
 
     let cancelled = false
     trackedInvoke<string | null>("detect_chromium")
       .then((result) => {
-        if (!cancelled && result) {
-          onChange({ ...draft, chromiumPath: result })
-        }
+        if (cancelled || !result) return
+        const { draft: current, onChange: notify } = latest.current
+        notify({ ...current, chromiumPath: result })
       })
       .catch(() => {
         // 检测失败，忽略

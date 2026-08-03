@@ -39,38 +39,30 @@ export function usePdfExport() {
   const chromiumPath = useSettingsStore((s) => s.chromiumPath)
   const isTauriEnv = isTauri()
 
-  // Tauri 环境下需要检测 Chromium 是否可用；浏览器模式下始终可用
-  const [chromiumAvailable, setChromiumAvailable] = useState(false)
+  // 浏览器模式用 window.print()，无需 Chromium；Tauri 下用户已指定路径即可用。
+  // 这两种情况同步可判定，只有「Tauri + 未指定路径」才需要异步探测系统 Chromium。
+  const hasConfiguredPath = chromiumPath.trim().length > 0
+  const needsDetection = isTauriEnv && !hasConfiguredPath
+  const [detectedChromium, setDetectedChromium] = useState(false)
 
   useEffect(() => {
-    if (!isTauriEnv) {
-      // 浏览器模式：使用 window.print()，无需 Chromium
-      setChromiumAvailable(true)
-      return
-    }
+    if (!needsDetection) return
 
-    // 用户在设置中已指定 chromium 路径 → 可用
-    if (chromiumPath && chromiumPath.trim().length > 0) {
-      setChromiumAvailable(true)
-      return
-    }
-
-    // 自动检测系统 Chromium
     let cancelled = false
     trackedInvoke<string | null>("detect_chromium")
       .then((result) => {
-        if (!cancelled) setChromiumAvailable(result != null)
+        if (!cancelled) setDetectedChromium(result != null)
       })
       .catch(() => {
-        if (!cancelled) setChromiumAvailable(false)
+        if (!cancelled) setDetectedChromium(false)
       })
 
     return () => {
       cancelled = true
     }
-  }, [isTauriEnv, chromiumPath])
+  }, [needsDetection])
 
-  const isSupported = isTauriEnv ? chromiumAvailable : true
+  const isSupported = needsDetection ? detectedChromium : true
 
   const exportPdf = useCallback(async () => {
     // Tauri 和浏览器模式共享：收集渲染页面 + 构建导出 HTML

@@ -594,12 +594,42 @@ function EntryHighlight() {
   )
 }
 
+/** 从 locale 标签取地区码；标签非法时 Intl.Locale 会抛错。 */
+function resolveRegion(locale: string): string | null {
+  try {
+    return new Intl.Locale(locale).region ?? null
+  } catch {
+    return null
+  }
+}
+
+/** 读取 sessionStorage 中的持久化面板状态，无值或非法值时回退到默认。 */
+function readSession<T extends string>(
+  key: string,
+  isValid: (v: string) => v is T,
+  fallback: T,
+): T {
+  if (typeof window === "undefined") return fallback
+  const saved = window.sessionStorage.getItem(key)
+  return saved !== null && isValid(saved) ? saved : fallback
+}
+
 export function DebugPanel() {
   const [open, setOpen] = React.useState(false)
-  const [panelSide, setPanelSide] = React.useState<DebugPanelSide>("right")
-  const [activeTab, setActiveTab] = React.useState<DebugPanelTab>("overview")
-  const [attached, setAttached] = React.useState(false)
-  const [tauriReady, setTauriReady] = React.useState(false)
+  // 面板状态在挂载时一次性从 sessionStorage 恢复：用惰性初始值而非 effect，
+  // 避免先渲染默认值再 setState 造成的级联渲染。
+  const [panelSide, setPanelSide] = React.useState<DebugPanelSide>(() =>
+    readSession(DEBUG_PANEL_SIDE_KEY, isDebugPanelSide, "right"),
+  )
+  const [activeTab, setActiveTab] = React.useState<DebugPanelTab>(() =>
+    readSession(DEBUG_PANEL_TAB_KEY, isDebugPanelTab, "overview"),
+  )
+  const [attached, setAttached] = React.useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem(DEBUG_PANEL_ATTACH_KEY) === "true",
+  )
+  const [tauriReady] = React.useState(isTauri)
   const [appInfo, setAppInfo] = React.useState<AppDiagnostics>({
     name: null,
     version: null,
@@ -700,35 +730,11 @@ export function DebugPanel() {
   const highlightTimeoutsRef = React.useRef<number[]>([])
 
   React.useEffect(() => {
-    setTauriReady(isTauri())
-  }, [])
-
-  React.useEffect(() => {
     return () => {
       for (const timeoutId of highlightTimeoutsRef.current) {
         window.clearTimeout(timeoutId)
       }
     }
-  }, [])
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") {
-      return
-    }
-
-    const savedSide = window.sessionStorage.getItem(DEBUG_PANEL_SIDE_KEY)
-
-    if (savedSide && isDebugPanelSide(savedSide)) {
-      setPanelSide(savedSide)
-    }
-
-    const savedTab = window.sessionStorage.getItem(DEBUG_PANEL_TAB_KEY)
-
-    if (savedTab && isDebugPanelTab(savedTab)) {
-      setActiveTab(savedTab)
-    }
-
-    setAttached(window.sessionStorage.getItem(DEBUG_PANEL_ATTACH_KEY) === "true")
   }, [])
 
   React.useEffect(() => {
@@ -839,13 +845,7 @@ export function DebugPanel() {
     function refreshSystemDefaults() {
       const resolved = new Intl.DateTimeFormat().resolvedOptions()
       const localeChain = getLocaleChain()
-      let region: string | null = null
-
-      try {
-        region = new Intl.Locale(resolved.locale).region ?? null
-      } catch {
-        region = null
-      }
+      const region = resolveRegion(resolved.locale)
 
       setLocaleDefaults({
         localeChain,
