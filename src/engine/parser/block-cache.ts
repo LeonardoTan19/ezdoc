@@ -4,6 +4,15 @@ const BLOCK_SPLIT_RE = /\n\n+/
 const MIN_BLOCK_COUNT = 20
 const CONTAINER_MARKER = ':::'
 
+// 缓存按块文本内容寻址，编辑中的块每次按键都产生一个新 key，旧 key 再
+// 也不会被命中 —— 不剪枝的话一次长编辑会累积上千份陈旧 token 数组。
+//
+// 这里不用 LRU：LRU 按访问序淘汰，而文档所有块在同一次解析里被访问，
+// 相对新旧无意义；真正的存活判据是「是否属于当前文档的块集」。
+// 于是以活跃块集为准剪枝，阈值取活跃数的倍数从而自适应文档规模。
+const STALE_SIZE_MULTIPLIER = 2
+const PRUNE_FLOOR = 256
+
 function cloneToken(t: Token): Token {
   const c = new Token(t.type, t.tag, t.nesting)
   c.content = t.content
@@ -40,6 +49,25 @@ export class BlockCache {
 
   invalidate(): void {
     this.store.clear()
+  }
+
+  /** 暴露给测试观察剪枝效果。 */
+  get size(): number {
+    return this.store.size
+  }
+
+  /**
+   * 丢弃不属于当前文档的条目。只在条目数明显超出活跃块数时才扫描，
+   * 稳态下（每次解析仅少数块变更）几乎不触发。
+   */
+  private prune(blocks: string[]): void {
+    if (this.store.size <= PRUNE_FLOOR) return
+    if (this.store.size <= blocks.length * STALE_SIZE_MULTIPLIER) return
+
+    const live = new Set(blocks)
+    for (const key of this.store.keys()) {
+      if (!live.has(key)) this.store.delete(key)
+    }
   }
 
   /**
@@ -103,6 +131,8 @@ export class BlockCache {
       }
     }
 
+    this.prune(blocks)
+
     return result
   }
 
@@ -125,5 +155,7 @@ export class BlockCache {
         this.store.set(block, cloneTokens(parseBlock(block, env)))
       }
     }
+
+    this.prune(blocks)
   }
 }

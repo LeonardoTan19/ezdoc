@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { useRuleStore } from '@/stores/rule-store'
 import { useDocStore } from '@/stores/doc-store'
 import { useStyleInjector } from '@/hooks/use-style-injector'
-import { useMarkdown } from '@/hooks/use-markdown'
 import { useSplitPane } from '@/hooks/use-split-pane'
 import { useAutoSave } from '@/hooks/use-auto-save'
 import CodeMirrorReact from '@/components/editor/CodeMirrorReact'
@@ -18,7 +17,6 @@ export function App() {
   const initializeRule = useRuleStore((state) => state.initializeRule)
   const initialContent = useDocStore((state) => state.content)
   const setStoreContent = useDocStore((state) => state.setContent)
-  const html = useDocStore((state) => state.html)
 
   // Initialize rule engine on mount
   useEffect(() => {
@@ -27,9 +25,6 @@ export function App() {
 
   // Style injection
   useStyleInjector()
-
-  // Markdown parsing (auto watches docStore.content)
-  useMarkdown()
 
   // Auto-save on the configured interval
   useAutoSave()
@@ -78,7 +73,7 @@ export function App() {
 
         {/* Preview panel */}
         <div className="preview-panel flex-1 overflow-hidden">
-          <A4Paper html={html} />
+          <A4Paper content={content} />
         </div>
       </div>
     </div>

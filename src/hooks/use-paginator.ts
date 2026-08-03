@@ -1,13 +1,29 @@
-import { useState, useRef, useCallback, useMemo } from 'react'
-import type { PaginationConfig } from '@/engine/schema'
-import { getBuiltinRules } from '@/engine'
-import { getPageContentHeightPx, getPageContentWidthPx } from '@/engine/utils/page-metrics-utils'
+import { useState, useRef, useCallback, useEffect, useMemo } from "react"
+import type { PaginationConfig } from "@/engine/schema"
+import { getBuiltinRules } from "@/engine"
+import {
+  getPageContentHeightPx,
+  getPageContentWidthPx,
+} from "@/engine/utils/page-metrics-utils"
 import {
   collectBlocks,
   DEFAULT_LOCAL_STYLE_CONTAINER_CLASS_NAME,
   DEFAULT_STYLE_WRAPPER_TAG_NAMES,
-} from '@/lib/pagination-block-utils'
-import { useRuleStore } from '@/stores/rule-store'
+} from "@/lib/pagination-block-utils"
+import {
+  PaginationProfiler,
+  traceTextLength,
+  type PageTrace,
+} from "@/lib/pagination-profiler"
+import {
+  createCoalescingScheduler,
+  type CoalescingScheduler,
+} from "@/lib/coalescing-scheduler"
+import { createDomBlockMeasurer } from "@/lib/pagination/dom-measurer"
+import { deriveBlockFlags } from "@/lib/pagination/block-flags"
+import { packPages } from "@/lib/pagination/pack-pages"
+import type { BlockMeasurer, PackedPage } from "@/lib/pagination/types"
+import { useRuleStore } from "@/stores/rule-store"
 
 export interface PageRenderMeta {
   globalPage: number
@@ -17,283 +33,115 @@ export interface PageRenderMeta {
 
 interface UsePaginatorOptions {
   overflowTolerancePx?: number
-  maxSplitIterations?: number
+  maxPackIterations?: number
   styleWrapperTagNames?: ReadonlySet<string>
   localStyleContainerClassName?: string
+  /** 分页防抖窗口（纯 trailing）。窗口内的多次输入合并为一次分页。 */
+  debounceMs?: number
 }
 
 interface ResolvedPaginatorOptions {
   overflowTolerancePx: number
-  maxSplitIterations: number
+  maxPackIterations: number
   styleWrapperTagNames: ReadonlySet<string>
   localStyleContainerClassName: string
 }
 
 const DEFAULT_OPTIONS: ResolvedPaginatorOptions = {
   overflowTolerancePx: 0.35,
-  maxSplitIterations: 2000,
+  maxPackIterations: 10_000,
   styleWrapperTagNames: DEFAULT_STYLE_WRAPPER_TAG_NAMES,
   localStyleContainerClassName: DEFAULT_LOCAL_STYLE_CONTAINER_CLASS_NAME,
 }
 
+const DEFAULT_DEBOUNCE_MS = 120
+
 const DEFAULT_PAGE_CONFIG = getBuiltinRules()[0]!.page
 
-function isOverflowing(el: HTMLElement, tolerance: number): boolean {
-  const scrollOverflow = el.scrollHeight - el.clientHeight
-  if (scrollOverflow > tolerance) return true
-  const lastElement = el.lastElementChild as HTMLElement | null
-  if (!lastElement) return false
-  const containerRect = el.getBoundingClientRect()
-  const lastRect = lastElement.getBoundingClientRect()
-  if (containerRect.height <= 0 || lastRect.height <= 0) return false
-  const computed = window.getComputedStyle(lastElement)
-  const marginBottom = Number.parseFloat(computed.marginBottom || '0')
-  const contentBottom = lastRect.bottom + (Number.isFinite(marginBottom) ? marginBottom : 0)
-  return contentBottom - containerRect.bottom > tolerance
+/**
+ * 抹掉续页页首块的上 margin。
+ *
+ * 打包器按打印语义计算：断点处的前导 margin 不占续页高度。渲染必须跟着抹掉，
+ * 否则算出来的位置与画出来的位置差一个 margin，页尾会溢出。
+ *
+ * 写成内联样式而不是 [data-page-top] 选择器，是因为 PDF 导出会把页面重新包一层
+ * （见 lib/export/build-export-html.ts），选择器未必跟着走，内联样式跟着 HTML 走。
+ */
+function suppressLeadingMargin(html: string): string {
+  const template = document.createElement("template")
+  template.innerHTML = html
+  const element = template.content.firstElementChild
+  if (element === null) return html
+  ;(element as HTMLElement).style.setProperty("margin-top", "0")
+  element.setAttribute("data-page-top", "")
+  return element.outerHTML
 }
 
-function canFit(html: string, measure: HTMLElement, tolerance: number, prefixHtml = ''): boolean {
-  measure.innerHTML = `${prefixHtml}${html}`
-  return !isOverflowing(measure, tolerance)
+interface SerializedPages {
+  pages: string[]
+  pageTraces: PageTrace[]
 }
 
-function isH1Block(block: string): boolean {
-  return /<h1(\s|>)/.test(block)
-}
-
-function buildElementHtmlWithChildRange(
-  element: Element,
-  childNodes: ChildNode[],
-  start: number,
-  end: number,
-): string {
-  const cloned = element.cloneNode(false) as Element
-  for (let i = start; i < end; i++) {
-    const child = childNodes[i]
-    if (child) cloned.appendChild(child.cloneNode(true))
+/**
+ * 第 index 块被推到 pageIndex 之后的字符数；该块未跨页时返回 null。
+ *
+ * 从页区间反推而不是在切分时旁路记录：以片段结尾的页不一定来自本页的切分
+ * （超高余块放不下又切不开时会整段落到一页），旁路计数会错位。
+ */
+function remainingCharsAfter(
+  packed: readonly PackedPage[],
+  pageIndex: number,
+  index: number
+): number | null {
+  let total = 0
+  let found = false
+  for (let page = pageIndex + 1; page < packed.length; page += 1) {
+    const first = packed[page]!.parts[0]
+    if (first === undefined || first.kind !== "fragment") break
+    if (first.index !== index) break
+    const chars = traceTextLength(first.html)
+    if (chars === null) return null
+    total += chars
+    found = true
   }
-  return cloned.outerHTML
+  return found ? total : null
 }
 
-function trySplitElementByChildNodes(
-  element: Element,
-  measure: HTMLElement,
-  tolerance: number,
-  prefixHtml = '',
-): { fittingHtml: string; remainingHtml: string } | null {
-  const childNodes = Array.from(element.childNodes)
-  if (childNodes.length < 2) return null
-  let low = 1
-  let high = childNodes.length - 1
-  let best = 0
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2)
-    const candidate = buildElementHtmlWithChildRange(element, childNodes, 0, mid)
-    if (canFit(candidate, measure, tolerance, prefixHtml)) {
-      best = mid
-      low = mid + 1
-    } else {
-      high = mid - 1
-    }
-  }
-  if (best <= 0 || best >= childNodes.length) return null
+/**
+ * 把页区间还原成 HTML。整块直接取原串，切分片段取切分器给出的串。
+ */
+function serializePages(
+  packed: readonly PackedPage[],
+  blocks: readonly string[]
+): SerializedPages {
+  const pages: string[] = []
+  const pageTraces: PageTrace[] = []
 
-  // When the first non-fitting child is a text node, try to include
-  // as many of its characters as possible so we don't waste space
-  // pushing the entire trailing text to the next page.
-  // This is essential for paragraphs that contain inline elements
-  // (e.g. <span class="latin-text"> or <span class="cn-book-title">)
-  // followed by a long CJK text run.
-  const overflowChild = childNodes[best]
-  if (
-    overflowChild &&
-    overflowChild.nodeType === Node.TEXT_NODE &&
-    (overflowChild.textContent?.length ?? 0) > 0
-  ) {
-    const textChars = Array.from(overflowChild.textContent!)
-    let charLow = 0
-    let charHigh = textChars.length
-    let charBest = 0
-    while (charLow <= charHigh) {
-      const charMid = Math.floor((charLow + charHigh) / 2)
-      const testEl = element.cloneNode(false) as Element
-      for (let i = 0; i < best; i++) {
-        testEl.appendChild(childNodes[i].cloneNode(true))
-      }
-      if (charMid > 0) {
-        testEl.appendChild(
-          document.createTextNode(textChars.slice(0, charMid).join('')),
-        )
-      }
-      if (canFit(testEl.outerHTML, measure, tolerance, prefixHtml)) {
-        charBest = charMid
-        charLow = charMid + 1
-      } else {
-        charHigh = charMid - 1
-      }
-    }
+  packed.forEach((page, pageIndex) => {
+    const htmlParts = page.parts.map((part, partIndex) => {
+      const raw = part.kind === "block" ? (blocks[part.index] ?? "") : part.html
+      // 第 1 页保留首块前导 margin（标题上间距靠它），续页页首抹掉
+      return pageIndex > 0 && partIndex === 0 ? suppressLeadingMargin(raw) : raw
+    })
+    const lastPart = page.parts[page.parts.length - 1]
+    pages.push(htmlParts.join(""))
+    pageTraces.push({
+      page: pageIndex + 1,
+      startBlock: page.parts[0]?.index ?? 0,
+      endBlock: lastPart?.index ?? 0,
+      splitRemainingChars:
+        lastPart === undefined
+          ? null
+          : remainingCharsAfter(packed, pageIndex, lastPart.index),
+    })
+  })
 
-    if (charBest > 0) {
-      const fittingEl = element.cloneNode(false) as Element
-      for (let i = 0; i < best; i++) {
-        fittingEl.appendChild(childNodes[i].cloneNode(true))
-      }
-      fittingEl.appendChild(
-        document.createTextNode(textChars.slice(0, charBest).join('')),
-      )
-
-      const remainingEl = element.cloneNode(false) as Element
-      if (charBest < textChars.length) {
-        remainingEl.appendChild(
-          document.createTextNode(textChars.slice(charBest).join('')),
-        )
-      }
-      for (let i = best + 1; i < childNodes.length; i++) {
-        remainingEl.appendChild(childNodes[i].cloneNode(true))
-      }
-
-      // Continuation of a split paragraph — suppress text-indent to
-      // avoid double indentation.
-      remainingEl.setAttribute('data-split-from', 'child-text')
-      ;(remainingEl as HTMLElement).style.setProperty('text-indent', '0')
-
-      if (remainingEl.childNodes.length === 0) return null
-      const fittingHtml = fittingEl.outerHTML
-      const remainingHtml = remainingEl.outerHTML
-      if (fittingHtml && remainingHtml) return { fittingHtml, remainingHtml }
-    }
-  }
-
-  const fittingHtml = buildElementHtmlWithChildRange(element, childNodes, 0, best)
-  const remainingHtml = buildElementHtmlWithChildRange(element, childNodes, best, childNodes.length)
-  if (!fittingHtml || !remainingHtml) return null
-  return { fittingHtml, remainingHtml }
-}
-
-function trySplitElementByTextContent(
-  element: Element,
-  measure: HTMLElement,
-  tolerance: number,
-  prefixHtml = '',
-): { fittingHtml: string; remainingHtml: string } | null {
-  const text = element.textContent ?? ''
-  const chars = Array.from(text)
-  if (chars.length < 2) return null
-  let low = 1
-  let high = chars.length - 1
-  let best = 0
-  while (low <= high) {
-    const mid = Math.floor((low + high) / 2)
-    const fittingEl = element.cloneNode(false) as Element
-    fittingEl.textContent = chars.slice(0, mid).join('')
-    if (canFit(fittingEl.outerHTML, measure, tolerance, prefixHtml)) {
-      best = mid
-      low = mid + 1
-    } else {
-      high = mid - 1
-    }
-  }
-  if (best <= 0 || best >= chars.length) return null
-  const fittingEl = element.cloneNode(false) as Element
-  fittingEl.textContent = chars.slice(0, best).join('')
-  const remainingEl = element.cloneNode(false) as Element
-  remainingEl.textContent = chars.slice(best).join('')
-  remainingEl.setAttribute('data-split-from', 'text-content')
-  ;(remainingEl as HTMLElement).style.setProperty('text-indent', '0')
-  return { fittingHtml: fittingEl.outerHTML, remainingHtml: remainingEl.outerHTML }
-}
-
-function trySplitOversizedBlock(
-  block: string,
-  measure: HTMLElement,
-  tolerance: number,
-  prefixHtml = '',
-): { fittingHtml: string; remainingHtml: string } | null {
-  const container = document.createElement('div')
-  container.innerHTML = block
-  const element = container.firstElementChild
-  if (!element) return null
-  const tagName = element.tagName.toUpperCase()
-  if (tagName === 'H1') return null
-  // Headings (H2–H6) have inline children whose boundaries don't align
-  // with page breaks — a child-node split orphans numbering prefixes.
-  // Use character-level text-content split instead.
-  const childSplit = tagName.startsWith('H')
-    ? null
-    : trySplitElementByChildNodes(element, measure, tolerance, prefixHtml)
-  if (childSplit) return childSplit
-  return trySplitElementByTextContent(element, measure, tolerance, prefixHtml)
-}
-
-function paginateBlocks(
-  blocks: string[],
-  measure: HTMLElement,
-  options: ResolvedPaginatorOptions,
-): string[] {
-  const result: string[] = []
-  let currentPageHtml = ''
-  const pending = [...blocks]
-  let splitIterations = 0
-
-  const pushPage = () => {
-    if (currentPageHtml.length > 0) {
-      result.push(currentPageHtml)
-      currentPageHtml = ''
-    }
-  }
-
-  while (pending.length > 0) {
-    splitIterations++
-    if (splitIterations > options.maxSplitIterations) {
-      throw new Error(`Pagination exceeded max iterations: ${options.maxSplitIterations}`)
-    }
-    const block = pending.shift()!
-    if (isH1Block(block) && currentPageHtml.length > 0) pushPage()
-
-    const candidate = `${currentPageHtml}${block}`
-    measure.innerHTML = candidate
-    if (!isOverflowing(measure, options.overflowTolerancePx)) {
-      currentPageHtml = candidate
-      continue
-    }
-    if (currentPageHtml.length > 0) {
-      const split = trySplitOversizedBlock(
-        block,
-        measure,
-        options.overflowTolerancePx,
-        currentPageHtml,
-      )
-      if (split) {
-        currentPageHtml = `${currentPageHtml}${split.fittingHtml}`
-        pushPage()
-        pending.unshift(split.remainingHtml)
-        measure.innerHTML = ''
-        continue
-      }
-      pushPage()
-      pending.unshift(block)
-      measure.innerHTML = ''
-      continue
-    }
-    const split = trySplitOversizedBlock(block, measure, options.overflowTolerancePx)
-    if (split) {
-      currentPageHtml = split.fittingHtml
-      pushPage()
-      pending.unshift(split.remainingHtml)
-      measure.innerHTML = ''
-      continue
-    }
-    currentPageHtml = block
-    pushPage()
-    measure.innerHTML = ''
-  }
-  pushPage()
-  return result
+  return { pages, pageTraces }
 }
 
 function buildPageMetas(
   pageCount: number,
-  pagination: PaginationConfig | undefined,
+  pagination: PaginationConfig | undefined
 ): PageRenderMeta[] {
   const resolved = pagination?.enabled ? pagination : null
   return Array.from({ length: pageCount }, (_, i) => ({
@@ -303,82 +151,245 @@ function buildPageMetas(
   }))
 }
 
+interface MeasurerSlot {
+  key: string
+  container: HTMLElement
+  instance: BlockMeasurer
+}
+
 export function usePaginator(options: UsePaginatorOptions = {}) {
   const {
     overflowTolerancePx = DEFAULT_OPTIONS.overflowTolerancePx,
-    maxSplitIterations = DEFAULT_OPTIONS.maxSplitIterations,
+    maxPackIterations = DEFAULT_OPTIONS.maxPackIterations,
     styleWrapperTagNames = DEFAULT_OPTIONS.styleWrapperTagNames,
     localStyleContainerClassName = DEFAULT_OPTIONS.localStyleContainerClassName,
+    debounceMs = DEFAULT_DEBOUNCE_MS,
   } = options
   const resolved = useMemo<ResolvedPaginatorOptions>(
     () => ({
       overflowTolerancePx,
-      maxSplitIterations,
+      maxPackIterations,
       styleWrapperTagNames,
       localStyleContainerClassName,
     }),
-    [overflowTolerancePx, maxSplitIterations, styleWrapperTagNames, localStyleContainerClassName],
+    [
+      overflowTolerancePx,
+      maxPackIterations,
+      styleWrapperTagNames,
+      localStyleContainerClassName,
+    ]
   )
-  const ruleStore = useRuleStore()
-  const [pages, setPages] = useState<string[]>([''])
+  // 精确订阅：整体订阅会让任何规则字段变化都重渲染宿主（A4Paper）。
+  const currentRule = useRuleStore((s) => s.currentRule)
+  const [pages, setPages] = useState<string[]>([""])
   const [pageMetas, setPageMetas] = useState<PageRenderMeta[]>([])
   const [currentPage, setCurrentPage] = useState(1)
   const measureRef = useRef<HTMLDivElement | null>(null)
+  const measurerRef = useRef<MeasurerSlot | null>(null)
+  /** 最近一次分页的输入，供图片加载后重排时复用。 */
+  const lastHtmlRef = useRef<string | null>(null)
+  /** 上一次分页结束时影子流的总高，用来识别"非我们改动引起的"高度变化。 */
+  const flowHeightRef = useRef(0)
+  const scheduleRef = useRef<(html: string) => void>(() => {})
+  const observerRef = useRef<{
+    observer: ResizeObserver
+    container: HTMLElement
+  } | null>(null)
 
   const getPageHeight = useCallback(() => {
-    const pageConfig = ruleStore.currentRule?.page ?? DEFAULT_PAGE_CONFIG
+    const pageConfig = currentRule?.page ?? DEFAULT_PAGE_CONFIG
     return getPageContentHeightPx(pageConfig)
-  }, [ruleStore.currentRule])
+  }, [currentRule])
 
   const getPageWidth = useCallback(() => {
-    const pageConfig = ruleStore.currentRule?.page ?? DEFAULT_PAGE_CONFIG
+    const pageConfig = currentRule?.page ?? DEFAULT_PAGE_CONFIG
     return getPageContentWidthPx(pageConfig)
-  }, [ruleStore.currentRule])
+  }, [currentRule])
 
   const goToPage = useCallback(
     (page: number) => {
       const count = pages.length
       const clamped = count > 0 ? Math.min(Math.max(page, 1), count) : 1
       setCurrentPage(clamped)
-      const target = document.querySelector(`[data-page-index="${clamped}"]`) as HTMLElement | null
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const target = document.querySelector(
+        `[data-page-index="${clamped}"]`
+      ) as HTMLElement | null
+      target?.scrollIntoView({ behavior: "smooth", block: "start" })
     },
-    [pages.length],
+    [pages.length]
   )
+
+  /**
+   * 测量器跨轮复用 —— 影子流常驻，靠前后缀比对只替换变更区间。
+   * 页宽或容器变了就重建：几何全部失效，增量已无意义。
+   */
+  const acquireMeasurer = useCallback(
+    (container: HTMLElement, pageWidth: number, tolerancePx: number) => {
+      const key = `${pageWidth}|${tolerancePx}`
+      const slot = measurerRef.current
+      if (slot !== null && slot.key === key && slot.container === container) {
+        return slot.instance
+      }
+      slot?.instance.dispose()
+      const instance = createDomBlockMeasurer({
+        container,
+        pageWidth,
+        tolerancePx,
+      })
+      measurerRef.current = { key, container, instance }
+      return instance
+    },
+    []
+  )
+
+  /**
+   * 图片等异步内容加载完会改变块高，而测量发生在加载之前 —— 影子流高度随后
+   * 变化，此时已算好的分页就过时了。观察影子流总高，变化了就重排一次。
+   *
+   * 只比对"上一次分页结束时记下的高度"：测量本身也会改高度，但那之后我们会
+   * 立即更新记录，因此不会自触发。
+   */
+  const ensureFlowObserver = useCallback((container: HTMLElement) => {
+    const existing = observerRef.current
+    if (existing !== null && existing.container === container) return
+    existing?.observer.disconnect()
+    if (typeof ResizeObserver === "undefined") return
+
+    const observer = new ResizeObserver(() => {
+      const html = lastHtmlRef.current
+      if (html === null) return
+      if (Math.abs(container.scrollHeight - flowHeightRef.current) < 0.5) return
+      flowHeightRef.current = container.scrollHeight
+      scheduleRef.current(html)
+    })
+    observer.observe(container)
+    observerRef.current = { observer, container }
+  }, [])
 
   const paginate = useCallback(
     async (html: string) => {
-      const measure = measureRef.current
-      if (!measure) return
+      const container = measureRef.current
+      if (!container) return
+      lastHtmlRef.current = html
       const pageHeight = getPageHeight()
       const pageWidth = getPageWidth()
-      measure.style.display = 'flow-root'
-      measure.style.overflow = 'hidden'
-      measure.style.boxSizing = 'content-box'
-      measure.style.width = `${pageWidth}px`
-      measure.style.height = `${pageHeight}px`
+      const profiler = new PaginationProfiler()
 
-      try {
-        const blocks = collectBlocks(html, {
+      const blocks = profiler.phase("collect", () =>
+        collectBlocks(html, {
           styleWrapperTagNames: resolved.styleWrapperTagNames,
           localStyleContainerClassName: resolved.localStyleContainerClassName,
         })
-        if (blocks.length === 0) {
-          setPages([''])
-          setPageMetas([])
-          return
-        }
-
-        const paginated = paginateBlocks(blocks, measure, resolved)
-        const metas = buildPageMetas(paginated.length, ruleStore.currentRule?.pagination)
-        setPages(paginated.length > 0 ? paginated : [''])
-        setPageMetas(metas)
-        setCurrentPage((prev) => Math.max(1, Math.min(prev, paginated.length || 1)))
-      } finally {
-        measure.innerHTML = ''
+      )
+      if (blocks.length === 0) {
+        setPages([""])
+        setPageMetas([])
+        profiler.finish(0, [])
+        return
       }
+
+      const measurer = acquireMeasurer(
+        container,
+        pageWidth,
+        resolved.overflowTolerancePx
+      )
+      // 整轮分页只有这一次强制布局
+      const flow = profiler.phase("measure", () => measurer.measure(blocks))
+      const flags = deriveBlockFlags(blocks)
+
+      const packed = profiler.phase("pack", () =>
+        packPages(
+          flow.geometries,
+          flags,
+          (request) => profiler.phase("split", () => flow.split(request)),
+          {
+            pageHeight,
+            tolerancePx: resolved.overflowTolerancePx,
+            maxIterations: resolved.maxPackIterations,
+          }
+        )
+      )
+
+      const { pages: paginated, pageTraces } = profiler.phase("serialize", () =>
+        serializePages(packed, blocks)
+      )
+      const metas = buildPageMetas(
+        paginated.length,
+        currentRule?.pagination
+      )
+      setPages(paginated.length > 0 ? paginated : [""])
+      setPageMetas(metas)
+      setCurrentPage((prev) =>
+        Math.max(1, Math.min(prev, paginated.length || 1))
+      )
+      profiler.finish(blocks.length, pageTraces)
+
+      // 记录本轮结束时的高度后再挂观察器，避免把自己的改动当成外部变化
+      flowHeightRef.current = container.scrollHeight
+      ensureFlowObserver(container)
     },
-    [getPageHeight, getPageWidth, resolved, ruleStore.currentRule],
+    [
+      acquireMeasurer,
+      ensureFlowObserver,
+      getPageHeight,
+      getPageWidth,
+      resolved,
+      currentRule,
+    ]
+  )
+
+  // --- 调度 ----------------------------------------------------------------
+  //
+  // 分页此前在 A4Paper 的 effect 里同步调用。React 对离散输入事件会在 paint
+  // 前同步 flush passive effect，于是分页耗时直接计入按键延迟。
+  //
+  // 这里做三件事：
+  //   1. 纯 trailing 防抖 —— 新载荷替换待处理载荷而非排队，缓冲窗口内的
+  //      多次输入合并为一次分页；
+  //   2. generation token —— 新一轮调度作废旧轮，避免过期结果覆盖；
+  //   3. 在 rAF 内执行 —— 让按键先提交先绘制。
+  //
+  // 首轮不走防抖，否则打开文档时预览会先空白一段。
+  const paginateRef = useRef(paginate)
+  useEffect(() => {
+    paginateRef.current = paginate
+  }, [paginate])
+
+  const schedulerRef = useRef<CoalescingScheduler<string> | null>(null)
+  const debounceRef = useRef(debounceMs)
+  useEffect(() => {
+    debounceRef.current = debounceMs
+  }, [debounceMs])
+
+  // 首次调度时才建调度器：schedule 只从 effect / 事件里调用，避免在 render
+  // 期间读写 ref。调度器保持稳定身份，否则待处理载荷会随重建丢失。
+  const schedule = useCallback((html: string) => {
+    let scheduler = schedulerRef.current
+    if (scheduler === null) {
+      scheduler = createCoalescingScheduler<string>(
+        (payload) => {
+          void paginateRef.current(payload)
+        },
+        { delayMs: debounceRef.current }
+      )
+      schedulerRef.current = scheduler
+    }
+    scheduler.schedule(html)
+  }, [])
+
+  useEffect(() => {
+    scheduleRef.current = schedule
+  }, [schedule])
+
+  useEffect(
+    () => () => {
+      schedulerRef.current?.cancel()
+      observerRef.current?.observer.disconnect()
+      observerRef.current = null
+      measurerRef.current?.instance.dispose()
+      measurerRef.current = null
+    },
+    []
   )
 
   return {
@@ -387,7 +398,10 @@ export function usePaginator(options: UsePaginatorOptions = {}) {
     pageCount: pages.length,
     currentPage,
     measureRef,
+    /** 立即分页（同步）。常规路径请用 schedule。 */
     paginate,
+    /** 防抖 + 合并 + 作废旧轮的分页调度入口。 */
+    schedule,
     goToPage,
     nextPage: () => goToPage(currentPage + 1),
     previousPage: () => goToPage(currentPage - 1),

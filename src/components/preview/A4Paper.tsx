@@ -1,17 +1,20 @@
 import { useEffect, useRef } from 'react'
-import { usePaginator } from '@/hooks/use-paginator'
+import { usePreviewPipeline } from '@/hooks/use-preview-pipeline'
 import { getPaginationText, getPaginationInlineStyle } from '@/hooks/use-pagination-display'
 import { useRuleStore } from '@/stores/rule-store'
 import { useSettingsStore } from '@/stores/settings-store'
 
 interface A4PaperProps {
-  html: string
+  /** Markdown 原文。解析与分页在同一轮调度内完成，见 use-preview-pipeline。 */
+  content: string
 }
 
-export function A4Paper({ html }: A4PaperProps) {
-  const ruleStore = useRuleStore()
+export function A4Paper({ content }: A4PaperProps) {
+  const compiledRule = useRuleStore((s) => s.compiledRule)
+  const paginationConfig = useRuleStore((s) => s.currentRule?.pagination)
+  const paginationEnabled = paginationConfig?.enabled === true
   const previewZoom = useSettingsStore((s) => s.previewSettings.zoom)
-  const { pages, pageMetas, paginate, measureRef } = usePaginator()
+  const { pages, pageMetas, schedule, measureRef } = usePreviewPipeline()
   const stageRef = useRef<HTMLDivElement>(null)
 
   const drag = useRef({ active: false, startX: 0, startY: 0, startLeft: 0, startTop: 0 })
@@ -21,10 +24,11 @@ export function A4Paper({ html }: A4PaperProps) {
   // since the preview mirrors a fixed-width printed page.
   const scale = previewZoom / 100
 
+  // schedule 而非直接跑：重活不再落在 effect 的同步 flush 路径上，按键得以
+  // 先提交先绘制；窗口内的多次输入合并为一次 parse + 分页。
   useEffect(() => {
-    paginate(html)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html, ruleStore.compiledRule, ruleStore.currentRule?.pagination])
+    schedule(content)
+  }, [content, compiledRule, paginationConfig, schedule])
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return
@@ -67,7 +71,6 @@ export function A4Paper({ html }: A4PaperProps) {
         <div className="paper-stack flex flex-col items-center gap-6">
           {pages.map((pageHtml, idx) => {
             const meta = pageMetas[idx]
-            const paginationEnabled = ruleStore.currentRule?.pagination?.enabled === true
             return (
               <article
                 key={idx}

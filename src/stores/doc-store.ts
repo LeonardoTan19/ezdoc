@@ -1,7 +1,32 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import {
+  attachFlushOnPageHide,
+  createThrottledStorage,
+} from '@/lib/throttled-storage'
 
 const DOC_STORAGE_KEY = 'ezdoc-document'
+
+/**
+ * 文档写盘走节流层。
+ *
+ * persist 默认在每次 set 之后同步序列化并写 localStorage，而 content 是每按
+ * 一个键就 set 的 —— 那次写入直接压在按键的关键路径上。节流层把窗口内的写入
+ * 合并成一次，并排到空闲时段执行；页面隐藏、卸载时立即落盘。
+ */
+const throttledStorage = createThrottledStorage({
+  // 惰性访问：测试环境可能在导入本模块之后才补 localStorage。
+  getItem: (key) =>
+    typeof localStorage === 'undefined' ? null : localStorage.getItem(key),
+  setItem: (key, value) => {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
+  },
+  removeItem: (key) => {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key)
+  },
+})
+
+attachFlushOnPageHide(throttledStorage)
 
 interface DocState {
   content: string
@@ -16,14 +41,11 @@ interface DocState {
   save: () => void
   load: () => void
   reset: () => void
-
-  getWordCount: () => number
-  getCharCount: () => number
 }
 
 export const useDocStore = create<DocState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       content: '',
       html: '',
       title: '',
@@ -54,30 +76,14 @@ export const useDocStore = create<DocState>()(
       reset() {
         set({ content: '', html: '', title: '', isDirty: false, lastSaved: null })
       },
-
-      getWordCount() {
-        const text = get().content
-        if (!text) return 0
-        const plainText = text
-          .replace(/!\[.*?\]\(.*?\)/g, '')
-          .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-          .replace(/[#*_`~]/g, '')
-          .trim()
-        const chineseChars = plainText.match(/[一-龥]/g) || []
-        const textWithoutChinese = plainText.replace(/[一-龥]/g, '')
-        const englishWords = textWithoutChinese.match(/[a-zA-Z0-9]+/g) || []
-        return chineseChars.length + englishWords.length
-      },
-
-      getCharCount() {
-        return get().content.length
-      },
     }),
     {
       name: DOC_STORAGE_KEY,
+      storage: createJSONStorage(() => throttledStorage),
+      // html 不落盘：它由 content 完全决定，重算一次即可，而持久化它等于把
+      // 每次按键的序列化量翻倍。
       partialize: (state) => ({
         content: state.content,
-        html: state.html,
         title: state.title,
         lastSaved: state.lastSaved,
       }),

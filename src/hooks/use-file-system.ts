@@ -4,10 +4,10 @@ import { useRuleStore } from '@/stores/rule-store'
 
 export function useFileSystem() {
   const setContent = useDocStore((s) => s.setContent)
-  const content = useDocStore((s) => s.content)
   const title = useDocStore((s) => s.title)
-  const html = useDocStore((s) => s.html)
   const getRuleCssText = useRuleStore((s) => s.getRuleCssText)
+  // content / html 按需读，不订阅：两者都随按键变化，订阅会让宿主（Toolbar）
+  // 每按一个键就重渲染一次，而导出只在点击那一刻需要它们的当前值。
 
   const importFile = useCallback(
     async (file: File): Promise<string> => {
@@ -30,18 +30,17 @@ export function useFileSystem() {
     [setContent],
   )
 
-  const exportMarkdown = useCallback(
-    (filename = 'document.md') => {
-      const finalName = filename.endsWith('.md') ? filename : `${filename}.md`
-      const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
-      downloadBlob(blob, finalName)
-    },
-    [content],
-  )
+  const exportMarkdown = useCallback((filename = 'document.md') => {
+    const finalName = filename.endsWith('.md') ? filename : `${filename}.md`
+    const { content } = useDocStore.getState()
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
+    downloadBlob(blob, finalName)
+  }, [])
 
   const exportHtml = useCallback(
     (filename = 'document.html') => {
       const finalName = filename.endsWith('.html') ? filename : `${filename}.html`
+      const { html } = useDocStore.getState()
       const fullHtml = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -60,7 +59,7 @@ ${html}
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' })
       downloadBlob(blob, finalName)
     },
-    [html, title, getRuleCssText],
+    [title, getRuleCssText],
   )
 
   const setupDropZone = useCallback(

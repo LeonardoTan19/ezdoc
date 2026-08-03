@@ -270,6 +270,32 @@ describe('BlockCache unit', () => {
     expect(result!.length).toBeGreaterThan(0)
   })
 
+  it('长编辑触发剪枝：陈旧条目不累积，活跃块仍命中', () => {
+    const cache = new BlockCache()
+    const head = '文首段落：本通知自印发之日起施行。'
+    const others = Array.from({ length: 400 }, (_, i) => `段落${i + 1}`)
+    const docAt = (keystroke: number) =>
+      [head, ...others, `正在编辑${'。'.repeat(keystroke)}`].join('\n\n')
+
+    // 模拟在最后一个块上连续按键 600 次：每次都产生一个新 key
+    for (let keystroke = 0; keystroke < 600; keystroke += 1) {
+      expect(cache.diffAndMerge(docAt(keystroke), parseBlock)).not.toBeNull()
+    }
+
+    // 活跃块数 402；剪枝后应稳定在其倍数量级内，而非累积到约 1000
+    expect(cache.size).toBeLessThanOrEqual(402 * 2)
+
+    // 剪枝只淘汰陈旧 key：再解析一次同文档，文首块必须仍命中缓存。
+    // 用 parseBlock 计数验证：命中则不会被再次解析。
+    let parsedHead = 0
+    const countingParse = (block: string) => {
+      if (block === head) parsedHead += 1
+      return md.parse(block, {})
+    }
+    cache.diffAndMerge(docAt(599), countingParse)
+    expect(parsedHead).toBe(0)
+  })
+
   it('volatile blocks (:::) are never stored in cache', () => {
     const cache = new BlockCache()
     // Create a doc where we can verify volatile blocks are re-parsed

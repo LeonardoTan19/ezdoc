@@ -1,10 +1,7 @@
-import { useRef, useEffect, useCallback } from 'react'
+import { useRef, useCallback } from 'react'
 import { MarkdownParser } from '@/engine'
 import type { ParserConfig } from '@/engine/schema'
-import { useDocStore } from '@/stores/doc-store'
 import { useRuleStore } from '@/stores/rule-store'
-
-const DEFAULT_THROTTLE_MS = 100
 
 function buildHeadingStyles(
   content: { h1?: { style?: { index?: string | null } }; h2?: { style?: { index?: string | null } }; h3?: { style?: { index?: string | null } }; h4?: { style?: { index?: string | null } } } | undefined,
@@ -18,16 +15,22 @@ function buildHeadingStyles(
   }
 }
 
-export function useMarkdown(throttleMs = DEFAULT_THROTTLE_MS) {
+/**
+ * 提供一个稳定的 markdown → HTML 解析函数。
+ *
+ * 这里**不**订阅文档内容、也不自己调度。此前 hook 内有一个 leading + trailing
+ * 节流 effect：leading 边缘会在 effect 里同步 parse，而 React 对离散输入事件会在
+ * paint 前同步 flush passive effect —— parse 耗时于是直接计入按键延迟，连打时大约
+ * 每隔一次按键就撞上一回。
+ *
+ * 调度改由 use-preview-pipeline 统一负责（纯 trailing，且与分页同属一轮）。
+ */
+export function useMarkdown() {
   const parserRef = useRef<MarkdownParser | null>(null)
   if (parserRef.current === null) parserRef.current = new MarkdownParser()
-  const lastRunRef = useRef<number>(0)
-  const trailingRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const docStore = useDocStore()
-  const ruleStore = useRuleStore()
-  const parserConfig = ruleStore.currentRule?.parser
-  const ruleContent = ruleStore.currentRule?.content
-  const updateHtml = docStore.updateHtml
+  // 精确订阅：整体订阅 store 会让任何字段变化都重渲染宿主组件。
+  const parserConfig = useRuleStore((state) => state.currentRule?.parser)
+  const ruleContent = useRuleStore((state) => state.currentRule?.content)
 
   const parse = useCallback(
     (markdown: string): string => {
@@ -44,42 +47,6 @@ export function useMarkdown(throttleMs = DEFAULT_THROTTLE_MS) {
   const setOptions = useCallback((options: Partial<ParserConfig>) => {
     parserRef.current!.setOptions(options)
   }, [])
-
-  // Throttle (leading + trailing): parses immediately on first keystroke,
-  // then at most once per throttleMs, with a final trailing parse after the
-  // last change.
-  useEffect(() => {
-    const now = performance.now()
-    const elapsed = now - lastRunRef.current
-
-    if (trailingRef.current !== null) {
-      clearTimeout(trailingRef.current)
-      trailingRef.current = null
-    }
-
-    const run = () => {
-      lastRunRef.current = performance.now()
-      try {
-        const html = parse(docStore.content)
-        updateHtml(html)
-      } catch (error) {
-        console.error('Markdown parse failed:', error)
-      }
-    }
-
-    if (elapsed >= throttleMs) {
-      run()
-    } else {
-      trailingRef.current = setTimeout(run, throttleMs - elapsed)
-    }
-
-    return () => {
-      if (trailingRef.current !== null) {
-        clearTimeout(trailingRef.current)
-        trailingRef.current = null
-      }
-    }
-  }, [docStore.content, throttleMs, parse, updateHtml])
 
   return { parse, setOptions }
 }
