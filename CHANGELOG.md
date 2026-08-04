@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-08-04
+
+### Changed
+
+- **build:** split vendor chunks and lazy-load settings overlay, cutting the initial bundle from ~1.3 MB to ~126 KB (086f6ed)
+- Batch heavy ops off the hot path and collapse render cycles to cut idle latency (3b9483e)
+
+### Fixed
+
+- **deps:** bump tailwindcss to 4.3.3 to silence module.register deprecation (b7ecfc2)
+- **pagination:** align split search with line-box geometry (674d7f8)
+- **lint:** resolve all outstanding eslint errors (8ad7dfd)
+- **pdf:** Edge/Chromium headless PDF export compatibility (3378d1c)
+- **ci:** set rust-cache workspaces to src-tauri (3bee461)
+
+### Commits
+
+- 086f6ed perf(build): split vendor chunks and lazy-load settings overlay
+- b7ecfc2 fix(deps): bump tailwindcss to 4.3.3 to silence module.register deprecation
+- 674d7f8 fix(pagination): align split search with line-box geometry
+- 3b9483e perf: Batch heavy ops off hot path; collapse render cycles and cut idle latency
+- 8ad7dfd fix(lint): resolve all outstanding eslint errors
+- 3378d1c fix(pdf): Edge/Chromium headless PDF export compatibility
+- 3bee461 fix(ci): set rust-cache workspaces to src-tauri
+
 ## [0.1.4] - 2026-07-25
 
 ### Added
@@ -136,7 +161,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.1...v0.1.2
