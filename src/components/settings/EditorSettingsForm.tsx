@@ -8,7 +8,19 @@ import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { EDITOR_FONT_PRESETS, matchPreset } from "./font-presets"
 import type { EditorSettings, PreviewSettings } from "@/stores/settings-store"
+
+/** Sentinel select values: empty stack, and "whatever is in the text field". */
+const DEFAULT_FONT_VALUE = "__default__"
+const CUSTOM_FONT_VALUE = "__custom__"
 
 export interface EditorSettingsDraft {
   editorSettings: EditorSettings
@@ -83,12 +95,60 @@ export function EditorSettingsForm({
       previewSettings: { ...draft.previewSettings, ...patch },
     })
 
+  // An empty stack resolves to "default" rather than "custom": it is the
+  // fresh-install value, and there is nothing custom about it.
+  const fontFamily = draft.editorSettings.fontFamily
+  const matchedFont = matchPreset(EDITOR_FONT_PRESETS, fontFamily)
+  const fontSelectValue =
+    fontFamily.trim() === ""
+      ? DEFAULT_FONT_VALUE
+      : (matchedFont?.id ?? CUSTOM_FONT_VALUE)
+
   return (
     <div className="grid gap-3">
       <section className="grid gap-2">
         <span className="text-xs font-semibold text-muted-foreground">
           {t("settings.editorGroup")}
         </span>
+        <div className="grid gap-1 text-xs text-muted-foreground">
+          <span>{t("settings.editorFontFamily")}</span>
+          <Select
+            value={fontSelectValue}
+            onValueChange={(id) => {
+              if (id === CUSTOM_FONT_VALUE) return
+              if (id === DEFAULT_FONT_VALUE) {
+                setEditor({ fontFamily: "" })
+                return
+              }
+              const preset = EDITOR_FONT_PRESETS.find((p) => p.id === id)
+              if (preset) setEditor({ fontFamily: preset.stack })
+            }}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT_FONT_VALUE}>
+                {t("settings.editorFontFamilyDefault")}
+              </SelectItem>
+              {EDITOR_FONT_PRESETS.map((preset) => (
+                <SelectItem key={preset.id} value={preset.id}>
+                  {t(`fontPreset.${preset.id}`)}
+                </SelectItem>
+              ))}
+              <SelectItem value={CUSTOM_FONT_VALUE}>
+                {t("fontPreset.custom")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Input
+            type="text"
+            className="font-mono text-xs"
+            placeholder={t("settings.editorFontFamilyPlaceholder")}
+            value={fontFamily}
+            onChange={(e) => setEditor({ fontFamily: e.target.value })}
+          />
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="grid gap-1 text-xs text-muted-foreground">
             <span>{t("settings.editorFontSize")}</span>

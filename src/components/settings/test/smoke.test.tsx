@@ -67,6 +67,17 @@ describe("SettingsOverlay smoke", () => {
     expect(screen.getByText("字体")).toBeTruthy()
   })
 
+  it("shows the editor font field, defaulting to the monospace fallback", () => {
+    renderOverlay(true)
+    const nav = screen.getByRole("navigation")
+
+    fireEvent.click(within(nav).getByRole("button", { name: "编辑器与预览" }))
+
+    expect(screen.getByText("字体")).toBeTruthy()
+    // A fresh install stores an empty stack, which reads as "default".
+    expect(screen.getByRole("combobox").textContent).toBe("默认等宽字体")
+  })
+
   it("filters to matching fields when searching", () => {
     renderOverlay(true)
     const nav = screen.getByRole("navigation")

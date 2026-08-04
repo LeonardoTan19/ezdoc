@@ -21,6 +21,7 @@ import { autoPairExtension } from "./features/auto-pair"
 import { highlightActiveLine } from "./features/active-line"
 import { lineWrapExtension } from "./features/line-wrap"
 import {
+  fontFamilyExtension,
   fontSizeExtension,
   lineNumbersExtension,
   tabSizeExtension,
@@ -63,6 +64,7 @@ export function createEditorState(
     lineNumbersExtension(settings.lineNumbers),
     lineNumberDigitsPlugin,
     fontSizeExtension(settings.fontSize),
+    fontFamilyExtension(settings.fontFamily),
     markdown(),
     syntaxHighlightingExtension,
     ...searchExtension,

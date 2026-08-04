@@ -96,6 +96,9 @@
 		"tabRule": "Rule",
 		"tabEditor": "Editor",
 		"editorGroup": "Editor",
+		"editorFontFamily": "Font family",
+		"editorFontFamilyDefault": "Default monospace",
+		"editorFontFamilyPlaceholder": "Leave empty for the default monospace font",
 		"editorFontSize": "Font size (px)",
 		"editorTabSize": "Tab size",
 		"editorLineNumbers": "Show line numbers",
@@ -422,6 +425,12 @@
 		"arial": "Arial",
 		"georgia": "Georgia",
 		"courier": "Courier New",
+		"sarasaTerm": "Sarasa Term SC",
+		"jetbrainsMono": "JetBrains Mono",
+		"firaCode": "Fira Code",
+		"cascadiaCode": "Cascadia Code",
+		"sourceHanSans": "Source Han Sans SC",
+		"editorSongti": "SongTi (SimSun)",
 		"custom": "Custom"
 	}
 }

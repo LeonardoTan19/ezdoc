@@ -68,6 +68,10 @@ function bootstrapDraft(): SettingsDraft {
           typeof ruleEditor?.fontSize === "number"
             ? ruleEditor.fontSize
             : s.editorSettings.fontSize,
+        fontFamily:
+          typeof ruleEditor?.fontFamily === "string"
+            ? ruleEditor.fontFamily
+            : s.editorSettings.fontFamily,
         lineNumbers:
           typeof ruleEditor?.lineNumbers === "boolean"
             ? ruleEditor.lineNumbers
@@ -244,6 +248,10 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           typeof editor?.fontSize === "number"
             ? editor.fontSize
             : draft.editor.editorSettings.fontSize,
+        fontFamily:
+          typeof editor?.fontFamily === "string"
+            ? editor.fontFamily
+            : draft.editor.editorSettings.fontFamily,
         lineNumbers:
           typeof editor?.lineNumbers === "boolean"
             ? editor.lineNumbers

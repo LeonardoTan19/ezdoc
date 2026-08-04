@@ -7,6 +7,11 @@ export type ColorMode = "light" | "dark"
 
 export interface EditorSettings {
   fontSize: number
+  /**
+   * CSS font stack for the editor text. Empty string means "leave CodeMirror's
+   * own monospace default alone", which is what a fresh install gets.
+   */
+  fontFamily: string
   lineNumbers: boolean
   wordWrap: boolean
   tabSize: number
@@ -33,6 +38,7 @@ interface SettingsState {
 
 const DEFAULT_EDITOR: EditorSettings = {
   fontSize: 18,
+  fontFamily: "",
   lineNumbers: true,
   wordWrap: true,
   tabSize: 2,
@@ -97,6 +103,10 @@ export const useSettingsStore = create<SettingsState>()(
                 LIMITS.tabSize.min,
                 LIMITS.tabSize.max
               ),
+              fontFamily:
+                typeof merged.fontFamily === "string"
+                  ? merged.fontFamily.trim()
+                  : "",
             },
           }
         })
@@ -142,6 +152,30 @@ export const useSettingsStore = create<SettingsState>()(
         })
       },
     }),
-    { name: SETTINGS_STORAGE_KEY }
+    {
+      name: SETTINGS_STORAGE_KEY,
+      /**
+       * `persist` shallow-merges by default, so a stored `editorSettings`
+       * object written before a field existed would replace the defaults
+       * wholesale and leave that field `undefined`. Merge the nested groups
+       * onto the defaults so newly added settings pick up their default value
+       * instead of `undefined`.
+       */
+      merge: (persisted, current) => {
+        const saved = (persisted ?? {}) as Partial<SettingsState>
+        return {
+          ...current,
+          ...saved,
+          editorSettings: {
+            ...current.editorSettings,
+            ...(saved.editorSettings ?? {}),
+          },
+          previewSettings: {
+            ...current.previewSettings,
+            ...(saved.previewSettings ?? {}),
+          },
+        }
+      },
+    }
   )
 )

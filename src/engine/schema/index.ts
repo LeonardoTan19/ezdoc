@@ -13,6 +13,12 @@ export * from "./schema-traversal"
 
 export const EditorSettingsSchema = z.object({
   fontSize: z.number().min(8).max(48).default(18),
+  /**
+   * CSS font stack for the editor text. Left optional rather than defaulted to
+   * `''` so that a rule which never mentions it does not overwrite the user's
+   * stored choice when the rule is loaded.
+   */
+  fontFamily: z.string().optional(),
   lineNumbers: z.boolean().default(true),
   wordWrap: z.boolean().default(true),
   tabSize: z.number().min(1).max(8).default(2),

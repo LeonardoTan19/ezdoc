@@ -1,5 +1,9 @@
 /**
- * Font-family presets for the rule editor.
+ * Font-family presets for the settings form.
+ *
+ * Two independent groups live here: stacks for the rule's `*Family` fields
+ * (which style the rendered document) and stacks for the Markdown editor's own
+ * text (`EDITOR_FONT_PRESETS`, which styles nothing in the output).
  *
  * A `*Family` field holds a full CSS font stack — the GB/T rules pair each
  * Chinese face with several aliases plus a generic fallback, e.g.
@@ -49,6 +53,45 @@ export const LATIN_FONT_PRESETS: FontPreset[] = [
   { id: "arial", stack: "Arial, Helvetica, sans-serif" },
   { id: "georgia", stack: "Georgia, serif" },
   { id: "courier", stack: "Courier New, Courier, monospace" },
+]
+
+/**
+ * Stacks for the Markdown editor's own text (settings-store `editorSettings`).
+ *
+ * Monospace-first, since this is a source editor, with a CJK face appended:
+ * none of the coding faces below ship Chinese glyphs, so without an explicit
+ * fallback the Chinese in a draft would render in whatever the platform picks
+ * and drift between machines.
+ *
+ * An empty stack is the fifth option, handled by the form rather than listed
+ * here: it means "use CodeMirror's built-in monospace default".
+ */
+export const EDITOR_FONT_PRESETS: FontPreset[] = [
+  {
+    id: "sarasaTerm",
+    stack: "Sarasa Term SC, Sarasa Mono SC, monospace",
+  },
+  {
+    id: "jetbrainsMono",
+    stack: "JetBrains Mono, 微软雅黑, Microsoft YaHei, monospace",
+  },
+  {
+    id: "firaCode",
+    stack: "Fira Code, 微软雅黑, Microsoft YaHei, monospace",
+  },
+  {
+    id: "cascadiaCode",
+    stack: "Cascadia Code, Consolas, 微软雅黑, Microsoft YaHei, monospace",
+  },
+  {
+    id: "sourceHanSans",
+    stack:
+      "Source Han Sans SC, Noto Sans CJK SC, 思源黑体, 微软雅黑, Microsoft YaHei, sans-serif",
+  },
+  {
+    id: "editorSongti",
+    stack: "宋体, SimSun, Songti SC, STSong, serif",
+  },
 ]
 
 /** Field-name suffixes that hold a font stack, mapped to their preset list. */

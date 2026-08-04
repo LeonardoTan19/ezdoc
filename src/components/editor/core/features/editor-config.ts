@@ -13,6 +13,7 @@ import { lineWrapCompartment } from "./line-wrap"
  */
 
 export const fontSizeCompartment = new Compartment()
+export const fontFamilyCompartment = new Compartment()
 export const lineNumbersCompartment = new Compartment()
 export const tabSizeCompartment = new Compartment()
 
@@ -25,6 +26,26 @@ function fontSizeTheme(fontSize: number): Extension {
 
 export function fontSizeExtension(fontSize: number): Extension {
   return fontSizeCompartment.of(fontSizeTheme(fontSize))
+}
+
+/**
+ * A theme that only sets the editor font family.
+ *
+ * The stack goes on `.cm-scroller` because CodeMirror's baseTheme pins
+ * `font-family: monospace` there; a rule on the wrapper alone would be
+ * shadowed. Content and gutters inherit from the scroller, so one rule covers
+ * both. An empty stack yields no rule at all, leaving the baseTheme default.
+ */
+function fontFamilyTheme(fontFamily: string): Extension {
+  const stack = fontFamily.trim()
+  if (stack === "") return []
+  return EditorView.theme({
+    ".cm-scroller": { fontFamily: stack },
+  })
+}
+
+export function fontFamilyExtension(fontFamily: string): Extension {
+  return fontFamilyCompartment.of(fontFamilyTheme(fontFamily))
 }
 
 export function lineNumbersExtension(enabled: boolean): Extension {
@@ -58,6 +79,11 @@ export function applyEditorSettings(
 
   if (!prev || prev.fontSize !== next.fontSize) {
     effects.push(fontSizeCompartment.reconfigure(fontSizeTheme(next.fontSize)))
+  }
+  if (!prev || prev.fontFamily !== next.fontFamily) {
+    effects.push(
+      fontFamilyCompartment.reconfigure(fontFamilyTheme(next.fontFamily))
+    )
   }
   if (!prev || prev.lineNumbers !== next.lineNumbers) {
     effects.push(

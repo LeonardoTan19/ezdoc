@@ -3,6 +3,7 @@ import {
   presetsForPath,
   matchPreset,
   CJK_FONT_PRESETS,
+  EDITOR_FONT_PRESETS,
   LATIN_FONT_PRESETS,
 } from "../font-presets"
 
@@ -43,5 +44,27 @@ describe("matchPreset", () => {
 
   it("returns null for an empty value", () => {
     expect(matchPreset(CJK_FONT_PRESETS, "")).toBeNull()
+  })
+})
+
+describe("EDITOR_FONT_PRESETS", () => {
+  it("round-trips every stack through matchPreset", () => {
+    for (const preset of EDITOR_FONT_PRESETS) {
+      expect(matchPreset(EDITOR_FONT_PRESETS, preset.stack)?.id).toBe(preset.id)
+    }
+  })
+
+  it("has unique ids, so the select never renders a duplicate key", () => {
+    const ids = EDITOR_FONT_PRESETS.map((p) => p.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it("is not reachable from a rule field path", () => {
+    // The editor font is a UI preference, not part of the rule schema.
+    for (const field of ["cjkFamily", "latinFamily", "cnQuoteFamily"]) {
+      expect(presetsForPath(`content.body.fonts.${field}`)).not.toBe(
+        EDITOR_FONT_PRESETS
+      )
+    }
   })
 })

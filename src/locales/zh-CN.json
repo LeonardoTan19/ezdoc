@@ -96,6 +96,9 @@
 		"tabRule": "规则",
 		"tabEditor": "编辑器",
 		"editorGroup": "编辑器",
+		"editorFontFamily": "字体",
+		"editorFontFamilyDefault": "默认等宽字体",
+		"editorFontFamilyPlaceholder": "留空则使用默认等宽字体",
 		"editorFontSize": "字号（px）",
 		"editorTabSize": "Tab 宽度",
 		"editorLineNumbers": "显示行号",
@@ -422,6 +425,12 @@
 		"arial": "Arial",
 		"georgia": "Georgia",
 		"courier": "Courier New",
+		"sarasaTerm": "更纱黑体（Sarasa Term SC）",
+		"jetbrainsMono": "JetBrains Mono",
+		"firaCode": "Fira Code",
+		"cascadiaCode": "Cascadia Code",
+		"sourceHanSans": "思源黑体",
+		"editorSongti": "宋体（SimSun）",
 		"custom": "自定义"
 	}
 }
