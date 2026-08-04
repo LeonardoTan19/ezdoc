@@ -1,9 +1,8 @@
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { File01Icon, Settings01Icon } from "@hugeicons/core-free-icons"
-import { SettingsOverlay } from "@/components/settings/SettingsOverlay"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -21,6 +20,9 @@ import {
 import type { CodeMirrorHandle } from "./CodeMirrorReact"
 import { FormatButtons } from "./toolbar/FormatButtons"
 import { LineWrapToggle } from "./toolbar/LineWrapToggle"
+
+// 设置是次级功能（对话框），懒加载成独立 chunk，不进首屏主包。
+const SettingsOverlay = lazy(() => import("@/components/settings/SettingsOverlay"))
 
 interface ToolbarProps {
   editorRef: React.RefObject<CodeMirrorHandle | null>
@@ -143,7 +145,9 @@ export function Toolbar({ editorRef }: ToolbarProps) {
         <HugeiconsIcon icon={Settings01Icon} />
       </Button>
 
-      <SettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <Suspense fallback={null}>
+        <SettingsOverlay open={settingsOpen} onOpenChange={setSettingsOpen} />
+      </Suspense>
     </div>
   )
 }
