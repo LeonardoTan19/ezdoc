@@ -7,7 +7,39 @@ on:
       - "v*"
 
 jobs:
+  # Create the single draft release up front so the parallel build matrix appends
+  # to one canonical release instead of racing to create it (which used to
+  # produce duplicate draft releases for the same tag).
+  create-draft:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: echo "version=v$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure a single draft release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.version.outputs.version }}"
+          # Drop leftover drafts for this tag (from failed runs) so we start clean
+          while gh release list --repo "$GITHUB_REPOSITORY" \
+              --json tagName,draft \
+              --jq ".[] | select(.tagName==\"$tag\" and .draft==true) | .tagName" \
+            | grep -q .; do
+            gh release delete --repo "$GITHUB_REPOSITORY" "$tag" --yes --cleanup-tag=false || break
+          done
+          gh release create --repo "$GITHUB_REPOSITORY" "$tag" \
+            --draft --generate-notes \
+            --title "$tag" --notes "See the assets to download this version."
+
   publish-tauri:
+    needs: create-draft
     permissions:
       contents: write
     strategy:
