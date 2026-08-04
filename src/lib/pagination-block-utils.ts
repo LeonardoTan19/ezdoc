@@ -1,12 +1,19 @@
-export const DEFAULT_STYLE_WRAPPER_TAG_NAMES = new Set(['DIV', 'SECTION', 'ARTICLE'])
-export const DEFAULT_LOCAL_STYLE_CONTAINER_CLASS_NAME = 'local-style-container'
+export const DEFAULT_STYLE_WRAPPER_TAG_NAMES = new Set([
+  "DIV",
+  "SECTION",
+  "ARTICLE",
+])
+export const DEFAULT_LOCAL_STYLE_CONTAINER_CLASS_NAME = "local-style-container"
 
 export interface CollectBlocksOptions {
   styleWrapperTagNames?: ReadonlySet<string>
   localStyleContainerClassName?: string
 }
 
-const applyInheritedClassNames = (element: Element, classNames: ReadonlySet<string>): void => {
+const applyInheritedClassNames = (
+  element: Element,
+  classNames: ReadonlySet<string>
+): void => {
   classNames.forEach((className) => {
     element.classList.add(className)
   })
@@ -14,11 +21,11 @@ const applyInheritedClassNames = (element: Element, classNames: ReadonlySet<stri
 
 export function parseInlineStyle(styleText: string): Array<[string, string]> {
   return styleText
-    .split(';')
+    .split(";")
     .map((declaration) => declaration.trim())
     .filter((declaration) => declaration.length > 0)
     .reduce<Array<[string, string]>>((acc, declaration) => {
-      const separatorIndex = declaration.indexOf(':')
+      const separatorIndex = declaration.indexOf(":")
       if (separatorIndex <= 0) {
         return acc
       }
@@ -34,7 +41,10 @@ export function parseInlineStyle(styleText: string): Array<[string, string]> {
     }, [])
 }
 
-export function mergeInlineStyleText(baseStyleText: string, extensionStyleText: string): string {
+export function mergeInlineStyleText(
+  baseStyleText: string,
+  extensionStyleText: string
+): string {
   const declarations = new Map<string, string>()
 
   for (const [property, value] of parseInlineStyle(baseStyleText)) {
@@ -50,17 +60,20 @@ export function mergeInlineStyleText(baseStyleText: string, extensionStyleText: 
 
   return Array.from(declarations.entries())
     .map(([property, value]) => `${property}: ${value}`)
-    .join('; ')
+    .join("; ")
 }
 
-export function applyMergedInlineStyle(element: Element, mergedStyleText: string): void {
+export function applyMergedInlineStyle(
+  element: Element,
+  mergedStyleText: string
+): void {
   const normalized = mergedStyleText.trim()
   if (normalized.length === 0) {
-    element.removeAttribute('style')
+    element.removeAttribute("style")
     return
   }
 
-  element.setAttribute('style', normalized)
+  element.setAttribute("style", normalized)
 }
 
 function collectBlocksFromNode(
@@ -71,9 +84,9 @@ function collectBlocksFromNode(
   options: Required<CollectBlocksOptions>
 ): void {
   if (node.nodeType === Node.TEXT_NODE) {
-    const text = node.textContent?.trim() ?? ''
+    const text = node.textContent?.trim() ?? ""
     if (text.length > 0) {
-      const paragraph = document.createElement('p')
+      const paragraph = document.createElement("p")
       paragraph.textContent = text
       applyMergedInlineStyle(paragraph, inheritedStyleText)
       applyInheritedClassNames(paragraph, inheritedClassNames)
@@ -87,7 +100,7 @@ function collectBlocksFromNode(
   }
 
   const element = node as Element
-  const ownStyleText = element.getAttribute('style') ?? ''
+  const ownStyleText = element.getAttribute("style") ?? ""
   const mergedStyleText = mergeInlineStyleText(inheritedStyleText, ownStyleText)
   const mergedClassNames = new Set(inheritedClassNames)
 
@@ -98,7 +111,13 @@ function collectBlocksFromNode(
   if (options.styleWrapperTagNames.has(element.tagName.toUpperCase())) {
     const childNodes = Array.from(element.childNodes)
     childNodes.forEach((child) => {
-      collectBlocksFromNode(child, mergedStyleText, mergedClassNames, acc, options)
+      collectBlocksFromNode(
+        child,
+        mergedStyleText,
+        mergedClassNames,
+        acc,
+        options
+      )
     })
     return
   }
@@ -109,18 +128,24 @@ function collectBlocksFromNode(
   acc.push(cloned.outerHTML)
 }
 
-export function collectBlocks(html: string, options: CollectBlocksOptions = {}): string[] {
+export function collectBlocks(
+  html: string,
+  options: CollectBlocksOptions = {}
+): string[] {
   const resolvedOptions: Required<CollectBlocksOptions> = {
-    styleWrapperTagNames: options.styleWrapperTagNames ?? DEFAULT_STYLE_WRAPPER_TAG_NAMES,
-    localStyleContainerClassName: options.localStyleContainerClassName ?? DEFAULT_LOCAL_STYLE_CONTAINER_CLASS_NAME
+    styleWrapperTagNames:
+      options.styleWrapperTagNames ?? DEFAULT_STYLE_WRAPPER_TAG_NAMES,
+    localStyleContainerClassName:
+      options.localStyleContainerClassName ??
+      DEFAULT_LOCAL_STYLE_CONTAINER_CLASS_NAME,
   }
 
-  const container = document.createElement('div')
+  const container = document.createElement("div")
   container.innerHTML = html
 
   const blocks: string[] = []
   Array.from(container.childNodes).forEach((node) => {
-    collectBlocksFromNode(node, '', new Set<string>(), blocks, resolvedOptions)
+    collectBlocksFromNode(node, "", new Set<string>(), blocks, resolvedOptions)
   })
 
   return blocks

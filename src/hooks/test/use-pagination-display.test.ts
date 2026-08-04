@@ -6,7 +6,9 @@ import {
 import type { PageRenderMeta } from "../use-paginator"
 import type { PaginationConfig } from "@/engine/schema"
 
-function makePagination(overrides: Partial<PaginationConfig> = {}): PaginationConfig {
+function makePagination(
+  overrides: Partial<PaginationConfig> = {}
+): PaginationConfig {
   return {
     enabled: true,
     format: "{currentPage} / {totalPage}",
@@ -27,7 +29,7 @@ function makePagination(overrides: Partial<PaginationConfig> = {}): PaginationCo
 function makeMeta(
   pagination: PaginationConfig,
   globalPage = 1,
-  globalTotal = 1,
+  globalTotal = 1
 ): PageRenderMeta {
   return { globalPage, globalTotal, pagination }
 }
@@ -35,18 +37,14 @@ function makeMeta(
 describe("getPaginationText", () => {
   it("substitutes variables into format template", () => {
     const text = getPaginationText(
-      makeMeta(makePagination({ format: "{currentPage} / {totalPage}" }), 3, 10),
+      makeMeta(makePagination({ format: "{currentPage} / {totalPage}" }), 3, 10)
     )
     expect(text).toBe("3 / 10")
   })
 
   it("evaluates arithmetic expressions in placeholders", () => {
     const text = getPaginationText(
-      makeMeta(
-        makePagination({ format: "第{currentPage+1}页" }),
-        3,
-        10,
-      ),
+      makeMeta(makePagination({ format: "第{currentPage+1}页" }), 3, 10)
     )
     expect(text).toBe("第4页")
   })
@@ -64,8 +62,15 @@ describe("getPaginationText", () => {
 describe("getPaginationInlineStyle", () => {
   it("bottom anchor positions upward from the content bottom edge", () => {
     const style = getPaginationInlineStyle(
-      makeMeta(makePagination({ position: { vertical: { anchor: "bottom", offset: "7mm" }, horizontal: { anchor: "center", offset: "0mm" } } })),
-      0,
+      makeMeta(
+        makePagination({
+          position: {
+            vertical: { anchor: "bottom", offset: "7mm" },
+            horizontal: { anchor: "center", offset: "0mm" },
+          },
+        })
+      ),
+      0
     )
     expect(style.top).toBeUndefined()
     expect(style.bottom).toBeDefined()
@@ -75,8 +80,15 @@ describe("getPaginationInlineStyle", () => {
 
   it("top anchor positions downward from the content top edge", () => {
     const style = getPaginationInlineStyle(
-      makeMeta(makePagination({ position: { vertical: { anchor: "top", offset: "7mm" }, horizontal: { anchor: "center", offset: "0mm" } } })),
-      0,
+      makeMeta(
+        makePagination({
+          position: {
+            vertical: { anchor: "top", offset: "7mm" },
+            horizontal: { anchor: "center", offset: "0mm" },
+          },
+        })
+      ),
+      0
     )
     expect(style.bottom).toBeUndefined()
     expect(style.top).toBeDefined()
@@ -86,8 +98,15 @@ describe("getPaginationInlineStyle", () => {
 
   it("left anchor references the left margin", () => {
     const style = getPaginationInlineStyle(
-      makeMeta(makePagination({ position: { vertical: { anchor: "bottom", offset: "0mm" }, horizontal: { anchor: "left", offset: "10mm" } } })),
-      0,
+      makeMeta(
+        makePagination({
+          position: {
+            vertical: { anchor: "bottom", offset: "0mm" },
+            horizontal: { anchor: "left", offset: "10mm" },
+          },
+        })
+      ),
+      0
     )
     expect(style.right).toBeUndefined()
     expect(style.left).toBeDefined()
@@ -97,8 +116,15 @@ describe("getPaginationInlineStyle", () => {
 
   it("right anchor references the right margin", () => {
     const style = getPaginationInlineStyle(
-      makeMeta(makePagination({ position: { vertical: { anchor: "bottom", offset: "0mm" }, horizontal: { anchor: "right", offset: "10mm" } } })),
-      0,
+      makeMeta(
+        makePagination({
+          position: {
+            vertical: { anchor: "bottom", offset: "0mm" },
+            horizontal: { anchor: "right", offset: "10mm" },
+          },
+        })
+      ),
+      0
     )
     expect(style.left).toBeUndefined()
     expect(style.right).toBeDefined()
@@ -107,7 +133,12 @@ describe("getPaginationInlineStyle", () => {
   })
 
   it("outside anchor: right side on odd pages, left side on even pages", () => {
-    const pagination = makePagination({ position: { vertical: { anchor: "bottom", offset: "0mm" }, horizontal: { anchor: "outside", offset: "10mm" } } })
+    const pagination = makePagination({
+      position: {
+        vertical: { anchor: "bottom", offset: "0mm" },
+        horizontal: { anchor: "outside", offset: "10mm" },
+      },
+    })
 
     const oddStyle = getPaginationInlineStyle(makeMeta(pagination, 1, 10), 0)
     expect(oddStyle.right).toBeDefined()
@@ -119,7 +150,12 @@ describe("getPaginationInlineStyle", () => {
   })
 
   it("inside anchor: left side on odd pages, right side on even pages", () => {
-    const pagination = makePagination({ position: { vertical: { anchor: "bottom", offset: "0mm" }, horizontal: { anchor: "inside", offset: "10mm" } } })
+    const pagination = makePagination({
+      position: {
+        vertical: { anchor: "bottom", offset: "0mm" },
+        horizontal: { anchor: "inside", offset: "10mm" },
+      },
+    })
 
     const oddStyle = getPaginationInlineStyle(makeMeta(pagination, 1, 10), 0)
     expect(oddStyle.left).toBeDefined()

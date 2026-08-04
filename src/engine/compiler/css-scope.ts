@@ -1,4 +1,7 @@
-export function scopeSelectors(selectors: string[], scopeRoots: string[]): string[] {
+export function scopeSelectors(
+  selectors: string[],
+  scopeRoots: string[]
+): string[] {
   const normalizedSelectors = selectors
     .map((item) => item.trim())
     .filter((item) => item.length > 0)
@@ -15,5 +18,7 @@ export function scopeSelectors(selectors: string[], scopeRoots: string[]): strin
     return normalizedSelectors
   }
 
-  return normalizedScopeRoots.flatMap((root) => normalizedSelectors.map((selector) => `${root} ${selector}`))
+  return normalizedScopeRoots.flatMap((root) =>
+    normalizedSelectors.map((selector) => `${root} ${selector}`)
+  )
 }

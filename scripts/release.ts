@@ -100,7 +100,9 @@ function computeNextVersion(current: string, arg: string): string {
     case "patch":
       return `${major}.${minor}.${patch + 1}`
     default:
-      fail(`unknown bump "${arg}" — expected major|minor|patch or an explicit x.y.z`)
+      fail(
+        `unknown bump "${arg}" — expected major|minor|patch or an explicit x.y.z`
+      )
   }
 }
 
@@ -111,8 +113,12 @@ function computeNextVersion(current: string, arg: string): string {
 function bumpJsonVersionField(relativePath: string, next: string): void {
   const path = join(root, relativePath)
   const text = readFileSync(path, "utf8")
-  const replaced = text.replace(/("version"\s*:\s*")\d+\.\d+\.\d+(")/, `$1${next}$2`)
-  if (replaced === text) fail(`could not find a version field in ${relativePath}`)
+  const replaced = text.replace(
+    /("version"\s*:\s*")\d+\.\d+\.\d+(")/,
+    `$1${next}$2`
+  )
+  if (replaced === text)
+    fail(`could not find a version field in ${relativePath}`)
   writeFileSync(path, replaced)
 }
 
@@ -122,7 +128,7 @@ function bumpCargoToml(next: string): void {
   const text = readFileSync(path, "utf8")
   const replaced = text.replace(
     /(\[package\][\s\S]*?\nversion\s*=\s*")\d+\.\d+\.\d+(")/,
-    `$1${next}$2`,
+    `$1${next}$2`
   )
   if (replaced === text) fail("could not find [package] version in Cargo.toml")
   writeFileSync(path, replaced)
@@ -133,10 +139,13 @@ function bumpCargoLock(next: string): void {
   const path = join(root, "src-tauri/Cargo.lock")
   const text = readFileSync(path, "utf8")
   const replaced = text.replace(
-    new RegExp(`(name = "${CARGO_PKG_NAME}"\\nversion = ")\\d+\\.\\d+\\.\\d+(")`),
-    `$1${next}$2`,
+    new RegExp(
+      `(name = "${CARGO_PKG_NAME}"\\nversion = ")\\d+\\.\\d+\\.\\d+(")`
+    ),
+    `$1${next}$2`
   )
-  if (replaced === text) fail(`could not find ${CARGO_PKG_NAME} entry in Cargo.lock`)
+  if (replaced === text)
+    fail(`could not find ${CARGO_PKG_NAME} entry in Cargo.lock`)
   writeFileSync(path, replaced)
 }
 
@@ -146,9 +155,10 @@ function bumpReadmeVersion(next: string): void {
   const text = readFileSync(path, "utf8")
   const replaced = text.replace(
     /(https:\/\/img\.shields\.io\/badge\/version-)v\d+\.\d+\.\d+(-blue)/,
-    `$1v${next}$2`,
+    `$1v${next}$2`
   )
-  if (replaced === text) fail("could not find Shield.io version badge in README.md")
+  if (replaced === text)
+    fail("could not find Shield.io version badge in README.md")
   writeFileSync(path, replaced)
 }
 
@@ -215,7 +225,8 @@ function renderSemanticSections(commits: ParsedCommit[]): string {
 }
 
 function renderCommitsSection(commits: ParsedCommit[]): string {
-  if (commits.length === 0) return "### Commits\n\n- (no commits since last tag)"
+  if (commits.length === 0)
+    return "### Commits\n\n- (no commits since last tag)"
   const lines = commits.map((c) => `- ${c.hash} ${c.subject}`)
   return `### Commits\n\n${lines.join("\n")}`
 }
@@ -249,7 +260,11 @@ function createChangelog(next: string, commits: ParsedCommit[]): string {
   ].join("\n")
 }
 
-function updateChangelog(current: string, next: string, commits: ParsedCommit[]): void {
+function updateChangelog(
+  current: string,
+  next: string,
+  commits: ParsedCommit[]
+): void {
   const path = join(root, "CHANGELOG.md")
 
   // First release: create the file from scratch.
@@ -266,7 +281,8 @@ function updateChangelog(current: string, next: string, commits: ParsedCommit[])
 
   // Insert the new section directly after the `## [Unreleased]` heading.
   const unreleased = text.match(/^## \[Unreleased\][^\n]*\n/m)
-  if (!unreleased) fail("CHANGELOG.md has no `## [Unreleased]` heading to insert under")
+  if (!unreleased)
+    fail("CHANGELOG.md has no `## [Unreleased]` heading to insert under")
   const insertAt = unreleased.index! + unreleased[0].length
   text = `${text.slice(0, insertAt)}\n${section}\n${text.slice(insertAt)}`
 
@@ -276,7 +292,10 @@ function updateChangelog(current: string, next: string, commits: ParsedCommit[])
   const versionLink = `[${next}]: ${REPO_URL}/compare/v${current}...v${next}`
 
   if (/^\[Unreleased\]:/m.test(text)) {
-    text = text.replace(/^\[Unreleased\]:.*$/m, `${unreleasedLink}\n${versionLink}`)
+    text = text.replace(
+      /^\[Unreleased\]:.*$/m,
+      `${unreleasedLink}\n${versionLink}`
+    )
   } else {
     text = `${text.replace(/\s*$/, "")}\n\n${unreleasedLink}\n${versionLink}\n`
   }
@@ -291,8 +310,12 @@ const command = args[0]
 
 if (!command || command === "--help" || command === "-h") {
   console.log("Usage:")
-  console.log("  bun run release <major|minor|patch|x.y.z>   # bump + changelog")
-  console.log("  bun run release commit                      # git add, commit, tag")
+  console.log(
+    "  bun run release <major|minor|patch|x.y.z>   # bump + changelog"
+  )
+  console.log(
+    "  bun run release commit                      # git add, commit, tag"
+  )
   process.exit(command ? 0 : 1)
 }
 
@@ -308,7 +331,9 @@ if (command === "commit") {
   const status = git("git status --porcelain")
   if (status) {
     console.log(`release commit: staging and committing changed files...`)
-    git(`git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock CHANGELOG.md README.md`)
+    git(
+      `git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock CHANGELOG.md README.md`
+    )
     git(`git commit -m "chore(release): prepare v${version}"`)
   }
 
@@ -337,7 +362,9 @@ bumpReadmeVersion(next)
 updateChangelog(current, next, commits)
 
 console.log(`release: ${current} → ${next}`)
-console.log(`  bumped package.json, tauri.conf.json, Cargo.toml, Cargo.lock, README.md`)
+console.log(
+  `  bumped package.json, tauri.conf.json, Cargo.toml, Cargo.lock, README.md`
+)
 console.log(`  added CHANGELOG.md section from ${commits.length} commit(s)`)
 console.log(``)
 console.log(`  next:`)

@@ -1,7 +1,7 @@
-import type { ParserConfig } from '../../../schema'
-import type { MdPluginWithOptions } from '../../types'
+import type { ParserConfig } from "../../../schema"
+import type { MdPluginWithOptions } from "../../types"
 
-const LINKIFY_TRIGGERS = ['.', ':', '/', '@']
+const LINKIFY_TRIGGERS = [".", ":", "/", "@"]
 
 function hasLinkifyTrigger(content: string): boolean {
   for (let i = 0; i < LINKIFY_TRIGGERS.length; i += 1) {
@@ -23,14 +23,14 @@ export const fastLinkifyPlugin: MdPluginWithOptions<ParserConfig> = (md) => {
   }
 
   const rules = (md.core.ruler as unknown as RulerInternals).__rules__
-  const linkifyRule = rules.find((rule) => rule.name === 'linkify')
-  if (!linkifyRule || typeof linkifyRule.fn !== 'function') {
+  const linkifyRule = rules.find((rule) => rule.name === "linkify")
+  if (!linkifyRule || typeof linkifyRule.fn !== "function") {
     return
   }
 
   const originalLinkify = linkifyRule.fn
 
-  md.core.ruler.at('linkify', (state) => {
+  md.core.ruler.at("linkify", (state) => {
     if (!state.md.options.linkify) {
       return
     }
@@ -39,7 +39,11 @@ export const fastLinkifyPlugin: MdPluginWithOptions<ParserConfig> = (md) => {
     const tokens = state.tokens
     for (let i = 0; i < tokens.length; i += 1) {
       const token = tokens[i]
-      if (token && token.type === 'inline' && hasLinkifyTrigger(token.content)) {
+      if (
+        token &&
+        token.type === "inline" &&
+        hasLinkifyTrigger(token.content)
+      ) {
         mayContainLink = true
         break
       }

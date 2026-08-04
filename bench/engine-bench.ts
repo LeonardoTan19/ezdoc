@@ -61,7 +61,12 @@ const ONLY_GROUP = str("--group")
 const rule = getBuiltinRules()[0]!
 const parserConfig = {
   ...rule.parser,
-  headingStyles: { h1: "", h2: "{zhHansIndex}", h3: "{zhHansIndex}", h4: "{arabicIndex}" },
+  headingStyles: {
+    h1: "",
+    h2: "{zhHansIndex}",
+    h3: "{zhHansIndex}",
+    h4: "{arabicIndex}",
+  },
 }
 
 const PARAGRAPH =
@@ -86,7 +91,7 @@ function makeMixedDocument(paragraphs: number): string {
   for (let i = 0; i < paragraphs; i += 1) {
     blocks.push(
       `根据《中华人民共和国标准化法》要求，本系统 v2.1 在 GB/T 9704 规范下运行，` +
-        `“关键指标”同比增长 12.5%，详见 Appendix A 与《技术白皮书》。`,
+        `“关键指标”同比增长 12.5%，详见 Appendix A 与《技术白皮书》。`
     )
   }
   return blocks.join("\n\n")
@@ -97,7 +102,11 @@ function makeLocalStyleDocument(blocks: number): string {
   const out: string[] = ["# 通知"]
   for (let i = 0; i < blocks; i += 1) {
     out.push(
-      ["::: body.paragraph.indent: 0em; body.paragraph.align: right", PARAGRAPH, ":::"].join("\n"),
+      [
+        "::: body.paragraph.indent: 0em; body.paragraph.align: right",
+        PARAGRAPH,
+        ":::",
+      ].join("\n")
     )
     out.push(PARAGRAPH)
   }
@@ -110,12 +119,16 @@ const docLarge = makeDocument(80)
 const docHuge = makeDocument(200)
 const docMixed = makeMixedDocument(60)
 const docLocalStyle = makeLocalStyleDocument(40)
-const docLineBreak = Array.from({ length: 200 }, (_, i) => `第${i + 1}行内容 //`).join("\n")
+const docLineBreak = Array.from(
+  { length: 200 },
+  (_, i) => `第${i + 1}行内容 //`
+).join("\n")
 
 const compiledTokens = generateRuleTokens(rule)
 const compiledRule = compileRule(rule, DEFAULT_HOST)
 
-const paginationFormat = "{currentPage} / {totalPage}  ·  {totalPage - currentPage} 页剩余"
+const paginationFormat =
+  "{currentPage} / {totalPage}  ·  {totalPage - currentPage} 页剩余"
 const exprPattern = /\{([^{}]+)\}/g
 
 // ---------------------------------------------------------------------------
@@ -131,7 +144,8 @@ interface TaskDef {
 }
 
 const tasks: TaskDef[] = []
-const add = (group: Group, name: string, fn: () => void) => tasks.push({ group, name, fn })
+const add = (group: Group, name: string, fn: () => void) =>
+  tasks.push({ group, name, fn })
 
 // Each parse task uses its own parser whose config is set once up front, so we
 // measure steady-state parse throughput (setOptions cost is benched separately).
@@ -173,10 +187,12 @@ add("parser", "setOptions: unchanged config", () => {
 // --- compiler --------------------------------------------------------------
 add("compiler", "compileRule (full)", () => compileRule(rule, DEFAULT_HOST))
 add("compiler", "generateRuleTokens", () => generateRuleTokens(rule))
-add("compiler", "serializeStyleSheet", () => serializeStyleSheet(compiledRule.rules))
+add("compiler", "serializeStyleSheet", () =>
+  serializeStyleSheet(compiledRule.rules)
+)
 add("compiler", "validateRule", () => validateRule(rule))
 add("compiler", "toCssCustomProperty (hot cache)", () =>
-  toCssCustomProperty("content.h2.paragraph.spacing.lineHeight"),
+  toCssCustomProperty("content.h2.paragraph.spacing.lineHeight")
 )
 
 // --- utils -----------------------------------------------------------------
@@ -185,14 +201,20 @@ add("utils", "formatByStyle: zhHans", () => formatByStyle(1234, "zhHans"))
 add("utils", "formatByStyle: zhHant", () => formatByStyle(1234, "zhHant"))
 add("utils", "formatByStyle: roman", () => formatByStyle(1234, "roman"))
 add("utils", "expr eval: repeated (hot cache)", () =>
-  evaluateNumericTemplateExpression("totalPage - currentPage", { currentPage: 5, totalPage: 200 }),
+  evaluateNumericTemplateExpression("totalPage - currentPage", {
+    currentPage: 5,
+    totalPage: 200,
+  })
 )
 {
   // unique expression each call → never a cache hit (worst case)
   let n = 0
   add("utils", "expr eval: unique (cold compile)", () => {
     n += 1
-    evaluateNumericTemplateExpression(`currentPage + ${n % 997}`, { currentPage: 5, totalPage: 200 })
+    evaluateNumericTemplateExpression(`currentPage + ${n % 997}`, {
+      currentPage: 5,
+      totalPage: 200,
+    })
   })
 }
 
@@ -205,7 +227,12 @@ add("end-to-end", "open document (validate+compile+parse)", () => {
 })
 add("end-to-end", "render 200 page numbers", () => {
   for (let pg = 1; pg <= 200; pg += 1) {
-    const ctx = { currentPage: pg, CurrentPage: pg, totalPage: 200, TotalPage: 200 }
+    const ctx = {
+      currentPage: pg,
+      CurrentPage: pg,
+      totalPage: 200,
+      TotalPage: 200,
+    }
     paginationFormat.replace(exprPattern, (_m, expr: string) => {
       const v = evaluateNumericTemplateExpression(expr, ctx)
       return v === null ? "" : String(v)
@@ -235,10 +262,13 @@ void compiledTokens
   })
   const preprocessed = lineBreakNormalizer.process(
     syntaxStripper.process(editedHuge, parserConfig),
-    parserConfig,
+    parserConfig
   )
   const fullTokens = md.parse(preprocessed, {})
-  const fullProcessed = headingNumberingProcessor.process(fullTokens, parserConfig)
+  const fullProcessed = headingNumberingProcessor.process(
+    fullTokens,
+    parserConfig
+  )
   const lastBlock = PARAGRAPH + "。"
 
   // True full reparse — pipeline without any caching (baseline)
@@ -325,22 +355,32 @@ void compiledTokens
 
 function gitInfo(): { commit: string; dirty: boolean } {
   try {
-    const commit = execSync("git rev-parse --short HEAD", { cwd: here }).toString().trim()
-    const dirty = execSync("git status --porcelain", { cwd: here }).toString().trim().length > 0
+    const commit = execSync("git rev-parse --short HEAD", { cwd: here })
+      .toString()
+      .trim()
+    const dirty =
+      execSync("git status --porcelain", { cwd: here }).toString().trim()
+        .length > 0
     return { commit, dirty }
   } catch {
     return { commit: "unknown", dirty: false }
   }
 }
 
-const pad = (s: string, n: number) => (s.length >= n ? s : s + " ".repeat(n - s.length))
-const padStart = (s: string, n: number) => (s.length >= n ? s : " ".repeat(n - s.length) + s)
+const pad = (s: string, n: number) =>
+  s.length >= n ? s : s + " ".repeat(n - s.length)
+const padStart = (s: string, n: number) =>
+  s.length >= n ? s : " ".repeat(n - s.length) + s
 const us = (ms: number) => `${(ms * 1000).toFixed(1)}µs`
 
 async function main(): Promise<void> {
-  const selected = ONLY_GROUP ? tasks.filter((t) => t.group === ONLY_GROUP) : tasks
+  const selected = ONLY_GROUP
+    ? tasks.filter((t) => t.group === ONLY_GROUP)
+    : tasks
   if (selected.length === 0) {
-    console.error(`No tasks for group "${ONLY_GROUP}". Groups: parser, compiler, utils, end-to-end`)
+    console.error(
+      `No tasks for group "${ONLY_GROUP}". Groups: parser, compiler, utils, end-to-end`
+    )
     process.exit(1)
   }
 
@@ -352,7 +392,9 @@ async function main(): Promise<void> {
   const timestamp = new Date().toISOString()
 
   console.log()
-  console.log(`  Engine benchmark — ${git.commit}${git.dirty ? " (dirty)" : ""} — ${timestamp}`)
+  console.log(
+    `  Engine benchmark — ${git.commit}${git.dirty ? " (dirty)" : ""} — ${timestamp}`
+  )
   console.log(`  ${TIME_MS}ms/task, ${process.version} on ${process.platform}`)
 
   const records: Array<Record<string, unknown>> = []
@@ -372,7 +414,7 @@ async function main(): Promise<void> {
           padStart("mean", 10) +
           padStart("p99", 10) +
           padStart("ops/sec", 13) +
-          padStart("±%", 8),
+          padStart("±%", 8)
       )
       console.log("  " + "-".repeat(78))
     }
@@ -382,7 +424,7 @@ async function main(): Promise<void> {
         padStart(us(r.mean), 10) +
         padStart(us(r.p99), 10) +
         padStart(Math.round(r.hz).toLocaleString(), 13) +
-        padStart(r.rme.toFixed(1), 8),
+        padStart(r.rme.toFixed(1), 8)
     )
     records.push({
       group,
@@ -409,7 +451,7 @@ async function main(): Promise<void> {
         timeMs: TIME_MS,
         group: ONLY_GROUP ?? "all",
         results: records,
-      }) + "\n",
+      }) + "\n"
     )
     console.log(`  Logged ${records.length} tasks to ${resolve(HISTORY_PATH)}`)
     console.log()

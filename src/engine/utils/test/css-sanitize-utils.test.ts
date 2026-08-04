@@ -13,7 +13,7 @@ describe("sanitizeCssValue", () => {
 
   it("strips all unsafe characters from the output", () => {
     expect(sanitizeCssValue("red; } body { color: blue")).not.toMatch(
-      CSS_VALUE_UNSAFE,
+      CSS_VALUE_UNSAFE
     )
     expect(sanitizeCssValue("16pt\n}}inline")).not.toMatch(CSS_VALUE_UNSAFE)
     expect(sanitizeCssValue("a{b}c")).not.toMatch(CSS_VALUE_UNSAFE)

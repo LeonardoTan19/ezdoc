@@ -22,7 +22,9 @@ import { FormatButtons } from "./toolbar/FormatButtons"
 import { LineWrapToggle } from "./toolbar/LineWrapToggle"
 
 // 设置是次级功能（对话框），懒加载成独立 chunk，不进首屏主包。
-const SettingsOverlay = lazy(() => import("@/components/settings/SettingsOverlay"))
+const SettingsOverlay = lazy(
+  () => import("@/components/settings/SettingsOverlay")
+)
 
 interface ToolbarProps {
   editorRef: React.RefObject<CodeMirrorHandle | null>
@@ -119,9 +121,7 @@ export function Toolbar({ editorRef }: ToolbarProps) {
                   </DropdownMenuItem>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>
-                {t("toolbar.pdfExportDisabled")}
-              </TooltipContent>
+              <TooltipContent>{t("toolbar.pdfExportDisabled")}</TooltipContent>
             </Tooltip>
           )}
         </DropdownMenuContent>

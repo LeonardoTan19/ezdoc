@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef } from "react"
 
 interface UseSplitPaneOptions {
   minPanelWidth?: number
@@ -25,7 +25,7 @@ export function useSplitPane(options: UseSplitPaneOptions = {}) {
       const maxPct = 100 - minPct
       return Math.max(minPct, Math.min(maxPct, raw))
     },
-    [minPanelWidth],
+    [minPanelWidth]
   )
 
   const updateByClientX = useCallback(
@@ -34,20 +34,22 @@ export function useSplitPane(options: UseSplitPaneOptions = {}) {
       if (!ws) return
       const rect = ws.getBoundingClientRect()
       if (rect.width <= 0) return
-      setEditorWidthPercent(clampPercent(((clientX - rect.left) / rect.width) * 100, rect.width))
+      setEditorWidthPercent(
+        clampPercent(((clientX - rect.left) / rect.width) * 100, rect.width)
+      )
     },
-    [clampPercent],
+    [clampPercent]
   )
 
   const startResize = useCallback(
     (e: React.PointerEvent) => {
       if (window.innerWidth <= mobileBreakpoint) return
       isResizing.current = true
-      document.body.style.cursor = 'col-resize'
-      document.body.style.userSelect = 'none'
+      document.body.style.cursor = "col-resize"
+      document.body.style.userSelect = "none"
       updateByClientX(e.clientX)
     },
-    [mobileBreakpoint, updateByClientX],
+    [mobileBreakpoint, updateByClientX]
   )
 
   useEffect(() => {
@@ -58,20 +60,20 @@ export function useSplitPane(options: UseSplitPaneOptions = {}) {
     const onStop = () => {
       if (!isResizing.current) return
       isResizing.current = false
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
+      document.body.style.cursor = ""
+      document.body.style.userSelect = ""
     }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onStop)
-    window.addEventListener('pointercancel', onStop)
+    window.addEventListener("pointermove", onMove)
+    window.addEventListener("pointerup", onStop)
+    window.addEventListener("pointercancel", onStop)
     return () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onStop)
-      window.removeEventListener('pointercancel', onStop)
+      window.removeEventListener("pointermove", onMove)
+      window.removeEventListener("pointerup", onStop)
+      window.removeEventListener("pointercancel", onStop)
       if (isResizing.current) {
         isResizing.current = false
-        document.body.style.cursor = ''
-        document.body.style.userSelect = ''
+        document.body.style.cursor = ""
+        document.body.style.userSelect = ""
       }
     }
   }, [updateByClientX])
@@ -80,6 +82,8 @@ export function useSplitPane(options: UseSplitPaneOptions = {}) {
     workspaceRef,
     editorWidthPercent,
     startResize,
-    workspaceStyle: { '--editor-width': `${editorWidthPercent}%` } as React.CSSProperties,
+    workspaceStyle: {
+      "--editor-width": `${editorWidthPercent}%`,
+    } as React.CSSProperties,
   }
 }

@@ -1,7 +1,7 @@
-import { useEffect, useId } from 'react'
-import { useRuleStore } from '@/stores/rule-store'
+import { useEffect, useId } from "react"
+import { useRuleStore } from "@/stores/rule-store"
 
-const STYLE_ELEMENT_ID = 'rule-styles'
+const STYLE_ELEMENT_ID = "rule-styles"
 
 export function useStyleInjector() {
   const ruleStore = useRuleStore()
@@ -19,18 +19,25 @@ export function useStyleInjector() {
       }
       return
     }
-    let styleEl = document.getElementById(STYLE_ELEMENT_ID) as HTMLStyleElement | null
+    let styleEl = document.getElementById(
+      STYLE_ELEMENT_ID
+    ) as HTMLStyleElement | null
     if (styleEl) {
       styleEl.textContent = cssText
       styleEl.dataset.injectorOwner = instanceId
     } else {
-      styleEl = document.createElement('style')
+      styleEl = document.createElement("style")
       styleEl.id = STYLE_ELEMENT_ID
       styleEl.textContent = cssText
       styleEl.dataset.injectorOwner = instanceId
       document.head.appendChild(styleEl)
     }
-  }, [ruleStore.compiledRule, ruleStore.customStyles, getRuleCssText, instanceId])
+  }, [
+    ruleStore.compiledRule,
+    ruleStore.customStyles,
+    getRuleCssText,
+    instanceId,
+  ])
 
   useEffect(() => {
     return () => {

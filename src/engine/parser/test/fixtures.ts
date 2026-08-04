@@ -11,6 +11,6 @@ const value = 1
 ---`
 
 export const headingStyles: Record<string, string> = {
-  h2: '{zhHansIndex}、',
-  h3: '（{zhHantIndex}）'
+  h2: "{zhHansIndex}、",
+  h3: "（{zhHantIndex}）",
 }

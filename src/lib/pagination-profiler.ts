@@ -139,7 +139,7 @@ function buildDebugApi(): PaginationDebugApi {
       console.table(rows)
       console.info(
         "measure 为独立阶段(整轮唯一一次强制布局)；" +
-          "split 嵌套在 pack 内，pack - split = 纯装填开销",
+          "split 嵌套在 pack 内，pack - split = 纯装填开销"
       )
     },
 

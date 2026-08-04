@@ -1,8 +1,8 @@
-import type { ParserConfig } from '../../../schema'
-import type { Preprocessor } from '../../types'
+import type { ParserConfig } from "../../../schema"
+import type { Preprocessor } from "../../types"
 
 const MANUAL_BREAK_SUFFIX_PATTERN = /\s*\/\/\s*$/
-const EMPTY_PARAGRAPH_PLACEHOLDER = '&nbsp;'
+const EMPTY_PARAGRAPH_PLACEHOLDER = "&nbsp;"
 
 function normalizeSingleLineBreaks(lines: string[]): string {
   const paragraphs: string[] = []
@@ -15,7 +15,7 @@ function normalizeSingleLineBreaks(lines: string[]): string {
 
     const hasContent = paragraphLines.some((line) => line.trim().length > 0)
     if (hasContent) {
-      paragraphs.push(paragraphLines.join('\n'))
+      paragraphs.push(paragraphLines.join("\n"))
     }
 
     paragraphLines = []
@@ -29,7 +29,7 @@ function normalizeSingleLineBreaks(lines: string[]): string {
     }
 
     if (MANUAL_BREAK_SUFFIX_PATTERN.test(line)) {
-      paragraphLines.push(line.replace(MANUAL_BREAK_SUFFIX_PATTERN, '  '))
+      paragraphLines.push(line.replace(MANUAL_BREAK_SUFFIX_PATTERN, "  "))
       continue
     }
 
@@ -39,16 +39,16 @@ function normalizeSingleLineBreaks(lines: string[]): string {
 
   flushParagraph()
 
-  return paragraphs.join('\n\n')
+  return paragraphs.join("\n\n")
 }
 
 export const lineBreakNormalizer: Preprocessor = {
-  name: 'line-break-normalizer',
+  name: "line-break-normalizer",
   process(markdown: string, options: ParserConfig): string {
-    if (options.enterStyle !== 'paragraph') {
+    if (options.enterStyle !== "paragraph") {
       return markdown
     }
 
-    return normalizeSingleLineBreaks(markdown.split('\n'))
+    return normalizeSingleLineBreaks(markdown.split("\n"))
   },
 }

@@ -1,17 +1,24 @@
-import { useRef, useCallback } from 'react'
-import { MarkdownParser } from '@/engine'
-import type { ParserConfig } from '@/engine/schema'
-import { useRuleStore } from '@/stores/rule-store'
+import { useRef, useCallback } from "react"
+import { MarkdownParser } from "@/engine"
+import type { ParserConfig } from "@/engine/schema"
+import { useRuleStore } from "@/stores/rule-store"
 
 function buildHeadingStyles(
-  content: { h1?: { style?: { index?: string | null } }; h2?: { style?: { index?: string | null } }; h3?: { style?: { index?: string | null } }; h4?: { style?: { index?: string | null } } } | undefined,
+  content:
+    | {
+        h1?: { style?: { index?: string | null } }
+        h2?: { style?: { index?: string | null } }
+        h3?: { style?: { index?: string | null } }
+        h4?: { style?: { index?: string | null } }
+      }
+    | undefined
 ): Record<string, string> | undefined {
   if (!content) return undefined
   return {
-    h1: content.h1?.style?.index ?? '0lines',
-    h2: content.h2?.style?.index ?? '0lines',
-    h3: content.h3?.style?.index ?? '0lines',
-    h4: content.h4?.style?.index ?? '0lines',
+    h1: content.h1?.style?.index ?? "0lines",
+    h2: content.h2?.style?.index ?? "0lines",
+    h3: content.h3?.style?.index ?? "0lines",
+    h4: content.h4?.style?.index ?? "0lines",
   }
 }
 
@@ -41,7 +48,7 @@ export function useMarkdown() {
       const result = parserRef.current!.parse(markdown)
       return result.html
     },
-    [parserConfig, ruleContent],
+    [parserConfig, ruleContent]
   )
 
   const setOptions = useCallback((options: Partial<ParserConfig>) => {

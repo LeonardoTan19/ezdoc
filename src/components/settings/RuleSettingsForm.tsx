@@ -39,10 +39,7 @@ export function RuleSettingsForm({
     <SchemaFormContext.Provider value={ctx}>
       <div className="grid gap-3">
         {section.fields.map((descriptor) => (
-          <section
-            key={descriptor.path}
-            className="grid gap-2"
-          >
+          <section key={descriptor.path} className="grid gap-2">
             <SchemaFormField descriptor={descriptor} />
           </section>
         ))}

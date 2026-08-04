@@ -206,9 +206,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     // so the YAML output is a complete, self-contained export.
     const yaml = yamlStringify(draft.rule, { lineWidth: 0 })
     const name =
-      typeof draft.rule.name === "string"
-        ? draft.rule.name
-        : "ezdoc-rule"
+      typeof draft.rule.name === "string" ? draft.rule.name : "ezdoc-rule"
     const filename = `${name.replace(/[^a-zA-Z0-9一-鿿_-]/g, "_")}.yaml`
     const blob = new Blob([yaml], { type: "text/yaml;charset=utf-8" })
     const url = URL.createObjectURL(blob)
@@ -237,7 +235,9 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       // Extract editor / preview / autosave from the imported rule.
       const editor = rule.editor as Record<string, unknown> | undefined
       const preview = rule.preview as Record<string, unknown> | undefined
-      const autoSaveConfig = rule.autoSave as Record<string, unknown> | undefined
+      const autoSaveConfig = rule.autoSave as
+        | Record<string, unknown>
+        | undefined
 
       const editorSettings = {
         fontSize:
@@ -275,7 +275,13 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       setDraft({
         rule,
         baseline: null,
-        editor: { editorSettings, previewSettings, autoSave, autoSaveInterval, chromiumPath: draft.editor.chromiumPath },
+        editor: {
+          editorSettings,
+          previewSettings,
+          autoSave,
+          autoSaveInterval,
+          chromiumPath: draft.editor.chromiumPath,
+        },
       })
       setSelectedId("basic")
       setError("")

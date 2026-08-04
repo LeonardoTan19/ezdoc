@@ -1,11 +1,11 @@
-import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { create } from "zustand"
+import { createJSONStorage, persist } from "zustand/middleware"
 import {
   attachFlushOnPageHide,
   createThrottledStorage,
-} from '@/lib/throttled-storage'
+} from "@/lib/throttled-storage"
 
-const DOC_STORAGE_KEY = 'ezdoc-document'
+const DOC_STORAGE_KEY = "ezdoc-document"
 
 /**
  * 文档写盘走节流层。
@@ -17,12 +17,12 @@ const DOC_STORAGE_KEY = 'ezdoc-document'
 const throttledStorage = createThrottledStorage({
   // 惰性访问：测试环境可能在导入本模块之后才补 localStorage。
   getItem: (key) =>
-    typeof localStorage === 'undefined' ? null : localStorage.getItem(key),
+    typeof localStorage === "undefined" ? null : localStorage.getItem(key),
   setItem: (key, value) => {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, value)
   },
   removeItem: (key) => {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(key)
+    if (typeof localStorage !== "undefined") localStorage.removeItem(key)
   },
 })
 
@@ -46,9 +46,9 @@ interface DocState {
 export const useDocStore = create<DocState>()(
   persist(
     (set) => ({
-      content: '',
-      html: '',
-      title: '',
+      content: "",
+      html: "",
+      title: "",
       isDirty: false,
       lastSaved: null,
 
@@ -74,7 +74,13 @@ export const useDocStore = create<DocState>()(
       },
 
       reset() {
-        set({ content: '', html: '', title: '', isDirty: false, lastSaved: null })
+        set({
+          content: "",
+          html: "",
+          title: "",
+          isDirty: false,
+          lastSaved: null,
+        })
       },
     }),
     {
@@ -87,6 +93,6 @@ export const useDocStore = create<DocState>()(
         title: state.title,
         lastSaved: state.lastSaved,
       }),
-    },
-  ),
+    }
+  )
 )

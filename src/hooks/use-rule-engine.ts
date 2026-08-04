@@ -1,8 +1,13 @@
-import { useCallback } from 'react'
-import { useTranslation } from 'react-i18next'
-import { compileRule, validateRule, getBuiltinRules, DEFAULT_HOST } from '@/engine'
-import type { RuleConfig, HostSelectors, ValidationResult } from '@/engine'
-import { ERROR_CODE_TO_I18N_KEY } from '@/lib/error-messages'
+import { useCallback } from "react"
+import { useTranslation } from "react-i18next"
+import {
+  compileRule,
+  validateRule,
+  getBuiltinRules,
+  DEFAULT_HOST,
+} from "@/engine"
+import type { RuleConfig, HostSelectors, ValidationResult } from "@/engine"
+import { ERROR_CODE_TO_I18N_KEY } from "@/lib/error-messages"
 
 export function useRuleEngine(host: HostSelectors = DEFAULT_HOST) {
   const { t } = useTranslation()
@@ -20,20 +25,23 @@ export function useRuleEngine(host: HostSelectors = DEFAULT_HOST) {
           }),
         })),
         errors: result.issues
-          .filter((i) => i.level === 'error')
+          .filter((i) => i.level === "error")
           .map(
             (i) =>
               `${i.path}: ${t(ERROR_CODE_TO_I18N_KEY[i.code], {
                 path: i.path,
                 ...(i.params as Record<string, unknown>),
-              })}`,
+              })}`
           ),
       }
     },
-    [t],
+    [t]
   )
 
-  const compile = useCallback((config: RuleConfig) => compileRule(config, host), [host])
+  const compile = useCallback(
+    (config: RuleConfig) => compileRule(config, host),
+    [host]
+  )
 
   return { validate, compile, getBuiltinRules }
 }

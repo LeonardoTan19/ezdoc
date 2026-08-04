@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from "zod"
 import {
   CssColorSchema,
   CssLengthSchema,
@@ -7,8 +7,8 @@ import {
   PaginationFormatSchema,
   PaginationHorizontalAnchorSchema,
   PaginationVerticalAnchorSchema,
-} from './primitives'
-import { TextFontConfigSchema } from './content-schemas'
+} from "./primitives"
+import { TextFontConfigSchema } from "./content-schemas"
 
 export const PaginationStyleColorsSchema = z.object({
   text: CssColorSchema,
@@ -33,7 +33,9 @@ export const PaginationPositionConfigSchema = z.object({
     offset: CssLengthSchema,
   }),
 })
-export type PaginationPositionConfig = z.infer<typeof PaginationPositionConfigSchema>
+export type PaginationPositionConfig = z.infer<
+  typeof PaginationPositionConfigSchema
+>
 
 export const PaginationConfigSchema = z.object({
   enabled: z.boolean(),

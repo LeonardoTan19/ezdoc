@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react'
-import { usePreviewPipeline } from '@/hooks/use-preview-pipeline'
-import { getPaginationText, getPaginationInlineStyle } from '@/hooks/use-pagination-display'
-import { useRuleStore } from '@/stores/rule-store'
-import { useSettingsStore } from '@/stores/settings-store'
+import { useEffect, useRef } from "react"
+import { usePreviewPipeline } from "@/hooks/use-preview-pipeline"
+import {
+  getPaginationText,
+  getPaginationInlineStyle,
+} from "@/hooks/use-pagination-display"
+import { useRuleStore } from "@/stores/rule-store"
+import { useSettingsStore } from "@/stores/settings-store"
 
 interface A4PaperProps {
   /** Markdown 原文。解析与分页在同一轮调度内完成，见 use-preview-pipeline。 */
@@ -17,7 +20,13 @@ export function A4Paper({ content }: A4PaperProps) {
   const { pages, pageMetas, schedule, measureRef } = usePreviewPipeline()
   const stageRef = useRef<HTMLDivElement>(null)
 
-  const drag = useRef({ active: false, startX: 0, startY: 0, startLeft: 0, startTop: 0 })
+  const drag = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    startLeft: 0,
+    startTop: 0,
+  })
 
   // Preview scale is the user zoom only. The paper deliberately does NOT
   // fit-to-width: resizing the split pane must not change the rendered size,
@@ -31,7 +40,7 @@ export function A4Paper({ content }: A4PaperProps) {
   }, [content, compiledRule, paginationConfig, schedule])
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    if (e.pointerType !== "mouse" || e.button !== 0) return
     const stage = stageRef.current
     if (!stage) return
     drag.current = {
@@ -48,7 +57,8 @@ export function A4Paper({ content }: A4PaperProps) {
     if (!drag.current.active) return
     const stage = stageRef.current
     if (!stage) return
-    stage.scrollLeft = drag.current.startLeft - (e.clientX - drag.current.startX)
+    stage.scrollLeft =
+      drag.current.startLeft - (e.clientX - drag.current.startX)
     stage.scrollTop = drag.current.startTop - (e.clientY - drag.current.startY)
   }
 
@@ -62,7 +72,7 @@ export function A4Paper({ content }: A4PaperProps) {
       <div
         ref={stageRef}
         className="paper-stage h-full overflow-auto bg-muted p-6"
-        style={{ '--preview-scale': scale } as React.CSSProperties}
+        style={{ "--preview-scale": scale } as React.CSSProperties}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -75,7 +85,7 @@ export function A4Paper({ content }: A4PaperProps) {
               <article
                 key={idx}
                 data-page-index={idx + 1}
-                className="paper-sheet preview-content relative w-[210mm] min-h-[297mm] bg-background shadow-lg"
+                className="paper-sheet preview-content relative min-h-[297mm] w-[210mm] bg-background shadow-lg"
               >
                 <div dangerouslySetInnerHTML={{ __html: pageHtml }} />
                 {paginationEnabled && meta?.pagination && (
@@ -92,7 +102,10 @@ export function A4Paper({ content }: A4PaperProps) {
         </div>
       </div>
 
-      <div className="paper-measure fixed left-[-9999px] top-0 opacity-0 pointer-events-none" aria-hidden="true">
+      <div
+        className="paper-measure pointer-events-none fixed top-0 left-[-9999px] opacity-0"
+        aria-hidden="true"
+      >
         <article className="paper-sheet w-[210mm]">
           <div ref={measureRef} className="preview-content" />
         </article>

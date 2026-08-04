@@ -1,8 +1,8 @@
-import Token from 'markdown-it/lib/token.mjs'
+import Token from "markdown-it/lib/token.mjs"
 
 const BLOCK_SPLIT_RE = /\n\n+/
 const MIN_BLOCK_COUNT = 20
-const CONTAINER_MARKER = ':::'
+const CONTAINER_MARKER = ":::"
 
 // 缓存按块文本内容寻址，编辑中的块每次按键都产生一个新 key，旧 key 再
 // 也不会被命中 —— 不剪枝的话一次长编辑会累积上千份陈旧 token 数组。
@@ -81,7 +81,7 @@ export class BlockCache {
    */
   diffAndMerge(
     preprocessed: string,
-    parseBlock: (blockText: string, env: Record<string, unknown>) => Token[],
+    parseBlock: (blockText: string, env: Record<string, unknown>) => Token[]
   ): Token[] | null {
     const blocks = splitBlocks(preprocessed)
 
@@ -139,7 +139,7 @@ export class BlockCache {
   /** Warm the cache from a full-doc parse fallback. */
   seed(
     preprocessed: string,
-    parseBlock: (blockText: string, env: Record<string, unknown>) => Token[],
+    parseBlock: (blockText: string, env: Record<string, unknown>) => Token[]
   ): void {
     const blocks = splitBlocks(preprocessed)
 

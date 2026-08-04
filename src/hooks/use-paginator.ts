@@ -313,10 +313,7 @@ export function usePaginator(options: UsePaginatorOptions = {}) {
       const { pages: paginated, pageTraces } = profiler.phase("serialize", () =>
         serializePages(packed, blocks)
       )
-      const metas = buildPageMetas(
-        paginated.length,
-        currentRule?.pagination
-      )
+      const metas = buildPageMetas(paginated.length, currentRule?.pagination)
       setPages(paginated.length > 0 ? paginated : [""])
       setPageMetas(metas)
       setCurrentPage((prev) =>

@@ -153,7 +153,7 @@ function SectionList({
               <button
                 type="button"
                 onClick={() => toggleGroup(entry.labelKey)}
-                className="flex w-full items-center justify-between px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                className="flex w-full items-center justify-between px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
               >
                 {labelFor(entry)}
                 <HugeiconsIcon

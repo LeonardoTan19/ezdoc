@@ -1,11 +1,12 @@
-import type Token from 'markdown-it/lib/token.mjs'
-import type { ParserConfig } from '../schema'
+import type Token from "markdown-it/lib/token.mjs"
+import type { ParserConfig } from "../schema"
 
 export const ParseErrorCode = {
-  MARKDOWN_PARSE_ERROR: 'MARKDOWN_PARSE_ERROR',
-  MARKDOWN_PARSE_FAILED: 'MARKDOWN_PARSE_FAILED',
+  MARKDOWN_PARSE_ERROR: "MARKDOWN_PARSE_ERROR",
+  MARKDOWN_PARSE_FAILED: "MARKDOWN_PARSE_FAILED",
 } as const
-export type ParseErrorCode = (typeof ParseErrorCode)[keyof typeof ParseErrorCode]
+export type ParseErrorCode =
+  (typeof ParseErrorCode)[keyof typeof ParseErrorCode]
 
 export interface ParseResult {
   html: string
@@ -34,7 +35,7 @@ export interface HtmlPostprocessor {
  * verbatimModuleSyntax.
  */
 export type MdPluginWithOptions<T = unknown> =
-  import('markdown-it').PluginWithOptions<T>
+  import("markdown-it").PluginWithOptions<T>
 
 export interface ParserPipeline {
   preprocessors: Preprocessor[]

@@ -1,26 +1,26 @@
-import { PAGINATION_EXPRESSION_ALLOWED_PATTERN } from '../patterns/css-patterns'
+import { PAGINATION_EXPRESSION_ALLOWED_PATTERN } from "../patterns/css-patterns"
 
 type CompiledExpression = (variables: Record<string, number>) => number | null
 
 type Token =
-  | { kind: 'number'; value: number }
-  | { kind: 'identifier'; name: string }
-  | { kind: 'operator'; op: '+' | '-' | '*' | '/' }
-  | { kind: 'paren'; paren: '(' | ')' }
+  | { kind: "number"; value: number }
+  | { kind: "identifier"; name: string }
+  | { kind: "operator"; op: "+" | "-" | "*" | "/" }
+  | { kind: "paren"; paren: "(" | ")" }
 
 type AstNode =
-  | { type: 'number'; value: number }
-  | { type: 'identifier'; name: string }
-  | { type: 'unary'; op: '-'; operand: AstNode }
-  | { type: 'binary'; op: '+' | '-' | '*' | '/'; left: AstNode; right: AstNode }
+  | { type: "number"; value: number }
+  | { type: "identifier"; name: string }
+  | { type: "unary"; op: "-"; operand: AstNode }
+  | { type: "binary"; op: "+" | "-" | "*" | "/"; left: AstNode; right: AstNode }
 
 const compiledCache = new Map<string, CompiledExpression | null>()
 
-const BINARY_PRECEDENCE: Record<'+' | '-' | '*' | '/', number> = {
-  '+': 1,
-  '-': 1,
-  '*': 2,
-  '/': 2,
+const BINARY_PRECEDENCE: Record<"+" | "-" | "*" | "/", number> = {
+  "+": 1,
+  "-": 1,
+  "*": 2,
+  "/": 2,
 }
 
 function tokenize(expression: string): Token[] | null {
@@ -30,28 +30,28 @@ function tokenize(expression: string): Token[] | null {
   while (index < expression.length) {
     const char = expression[index]!
 
-    if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
+    if (char === " " || char === "\t" || char === "\n" || char === "\r") {
       index += 1
       continue
     }
 
-    if (char === '+' || char === '-' || char === '*' || char === '/') {
-      tokens.push({ kind: 'operator', op: char })
+    if (char === "+" || char === "-" || char === "*" || char === "/") {
+      tokens.push({ kind: "operator", op: char })
       index += 1
       continue
     }
 
-    if (char === '(' || char === ')') {
-      tokens.push({ kind: 'paren', paren: char })
+    if (char === "(" || char === ")") {
+      tokens.push({ kind: "paren", paren: char })
       index += 1
       continue
     }
 
-    if ((char >= '0' && char <= '9') || char === '.') {
+    if ((char >= "0" && char <= "9") || char === ".") {
       let end = index
       while (end < expression.length) {
         const next = expression[end]!
-        if ((next >= '0' && next <= '9') || next === '.') {
+        if ((next >= "0" && next <= "9") || next === ".") {
           end += 1
         } else {
           break
@@ -61,27 +61,31 @@ function tokenize(expression: string): Token[] | null {
       if (!Number.isFinite(value)) {
         return null
       }
-      tokens.push({ kind: 'number', value })
+      tokens.push({ kind: "number", value })
       index = end
       continue
     }
 
-    if ((char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z') || char === '_') {
+    if (
+      (char >= "A" && char <= "Z") ||
+      (char >= "a" && char <= "z") ||
+      char === "_"
+    ) {
       let end = index
       while (end < expression.length) {
         const next = expression[end]!
         if (
-          (next >= 'A' && next <= 'Z') ||
-          (next >= 'a' && next <= 'z') ||
-          (next >= '0' && next <= '9') ||
-          next === '_'
+          (next >= "A" && next <= "Z") ||
+          (next >= "a" && next <= "z") ||
+          (next >= "0" && next <= "9") ||
+          next === "_"
         ) {
           end += 1
         } else {
           break
         }
       }
-      tokens.push({ kind: 'identifier', name: expression.slice(index, end) })
+      tokens.push({ kind: "identifier", name: expression.slice(index, end) })
       index = end
       continue
     }
@@ -105,30 +109,35 @@ function parse(tokens: Token[]): AstNode | null {
       return null
     }
 
-    if (token.kind === 'operator' && (token.op === '-' || token.op === '+')) {
+    if (token.kind === "operator" && (token.op === "-" || token.op === "+")) {
       position += 1
       const operand = parsePrimary()
       if (!operand) {
         return null
       }
-      return token.op === '-' ? { type: 'unary', op: '-', operand } : operand
+      return token.op === "-" ? { type: "unary", op: "-", operand } : operand
     }
 
-    if (token.kind === 'number') {
+    if (token.kind === "number") {
       position += 1
-      return { type: 'number', value: token.value }
+      return { type: "number", value: token.value }
     }
 
-    if (token.kind === 'identifier') {
+    if (token.kind === "identifier") {
       position += 1
-      return { type: 'identifier', name: token.name }
+      return { type: "identifier", name: token.name }
     }
 
-    if (token.kind === 'paren' && token.paren === '(') {
+    if (token.kind === "paren" && token.paren === "(") {
       position += 1
       const inner = parseExpression(0)
       const closing = peek()
-      if (!inner || !closing || closing.kind !== 'paren' || closing.paren !== ')') {
+      if (
+        !inner ||
+        !closing ||
+        closing.kind !== "paren" ||
+        closing.paren !== ")"
+      ) {
         return null
       }
       position += 1
@@ -146,7 +155,7 @@ function parse(tokens: Token[]): AstNode | null {
 
     while (true) {
       const token = peek()
-      if (!token || token.kind !== 'operator') {
+      if (!token || token.kind !== "operator") {
         break
       }
       const precedence = BINARY_PRECEDENCE[token.op]
@@ -158,7 +167,7 @@ function parse(tokens: Token[]): AstNode | null {
       if (!right) {
         return null
       }
-      left = { type: 'binary', op: token.op, left, right }
+      left = { type: "binary", op: token.op, left, right }
     }
 
     return left
@@ -171,21 +180,24 @@ function parse(tokens: Token[]): AstNode | null {
   return ast
 }
 
-const UNRESOLVED = Symbol('unresolved-variable')
+const UNRESOLVED = Symbol("unresolved-variable")
 
-function evaluateAst(node: AstNode, variables: Record<string, number>): number | typeof UNRESOLVED {
+function evaluateAst(
+  node: AstNode,
+  variables: Record<string, number>
+): number | typeof UNRESOLVED {
   switch (node.type) {
-    case 'number':
+    case "number":
       return node.value
-    case 'identifier': {
+    case "identifier": {
       const value = variables[node.name]
-      return typeof value === 'number' ? value : UNRESOLVED
+      return typeof value === "number" ? value : UNRESOLVED
     }
-    case 'unary': {
+    case "unary": {
       const operand = evaluateAst(node.operand, variables)
       return operand === UNRESOLVED ? UNRESOLVED : -operand
     }
-    case 'binary': {
+    case "binary": {
       const left = evaluateAst(node.left, variables)
       if (left === UNRESOLVED) {
         return UNRESOLVED
@@ -194,15 +206,17 @@ function evaluateAst(node: AstNode, variables: Record<string, number>): number |
       if (right === UNRESOLVED) {
         return UNRESOLVED
       }
-      if (node.op === '+') return left + right
-      if (node.op === '-') return left - right
-      if (node.op === '*') return left * right
+      if (node.op === "+") return left + right
+      if (node.op === "-") return left - right
+      if (node.op === "*") return left * right
       return left / right
     }
   }
 }
 
-export function compileNumericTemplateExpression(expression: string): CompiledExpression | null {
+export function compileNumericTemplateExpression(
+  expression: string
+): CompiledExpression | null {
   const trimmedExpression = expression.trim()
   const cached = compiledCache.get(trimmedExpression)
   if (cached !== undefined) {
@@ -210,13 +224,21 @@ export function compileNumericTemplateExpression(expression: string): CompiledEx
   }
 
   let compiled: CompiledExpression | null = null
-  if (trimmedExpression && PAGINATION_EXPRESSION_ALLOWED_PATTERN.test(trimmedExpression)) {
+  if (
+    trimmedExpression &&
+    PAGINATION_EXPRESSION_ALLOWED_PATTERN.test(trimmedExpression)
+  ) {
     const tokens = tokenize(trimmedExpression)
     const ast = tokens ? parse(tokens) : null
     if (ast) {
       compiled = (variables) => {
         const result = evaluateAst(ast, variables)
-        if (result === UNRESOLVED || typeof result !== 'number' || Number.isNaN(result) || !Number.isFinite(result)) {
+        if (
+          result === UNRESOLVED ||
+          typeof result !== "number" ||
+          Number.isNaN(result) ||
+          !Number.isFinite(result)
+        ) {
           return null
         }
         return result

@@ -6,9 +6,7 @@ import {
 
 describe("validateLocalStyleTargetPath", () => {
   it("accepts a valid scoped path", () => {
-    const result = validateLocalStyleTargetPath(
-      "content.body.paragraph.indent",
-    )
+    const result = validateLocalStyleTargetPath("content.body.paragraph.indent")
     expect(result.formatValid).toBe(true)
     expect(result.inScope).toBe(true)
     expect(result.safe).toBe(true)
@@ -29,9 +27,7 @@ describe("validateLocalStyleTargetPath", () => {
   })
 
   it("rejects unsafe path segment", () => {
-    const result = validateLocalStyleTargetPath(
-      "content.body.__proto__.indent",
-    )
+    const result = validateLocalStyleTargetPath("content.body.__proto__.indent")
     expect(result.formatValid).toBe(true)
     expect(result.inScope).toBe(true)
     expect(result.safe).toBe(false)
@@ -41,17 +37,17 @@ describe("validateLocalStyleTargetPath", () => {
 
 describe("resolveCanonicalLocalStylePath", () => {
   it("returns full scoped path unchanged", () => {
-    expect(resolveCanonicalLocalStylePath("content.body.paragraph.indent")).toBe(
-      "content.body.paragraph.indent",
-    )
+    expect(
+      resolveCanonicalLocalStylePath("content.body.paragraph.indent")
+    ).toBe("content.body.paragraph.indent")
   })
 
   it("resolves sugar path by prefixing content.", () => {
     expect(resolveCanonicalLocalStylePath("body.paragraph.indent")).toBe(
-      "content.body.paragraph.indent",
+      "content.body.paragraph.indent"
     )
     expect(resolveCanonicalLocalStylePath("h2.style.size")).toBe(
-      "content.h2.style.size",
+      "content.h2.style.size"
     )
   })
 

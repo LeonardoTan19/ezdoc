@@ -1,10 +1,10 @@
-import i18n from 'i18next'
-import { initReactI18next } from 'react-i18next'
-import en from './en.json'
-import zhCN from './zh-CN.json'
+import i18n from "i18next"
+import { initReactI18next } from "react-i18next"
+import en from "./en.json"
+import zhCN from "./zh-CN.json"
 
-const LOCALE_STORAGE_KEY = 'ezdoc-locale'
-const SUPPORTED_LOCALES = ['en', 'zh-CN'] as const
+const LOCALE_STORAGE_KEY = "ezdoc-locale"
+const SUPPORTED_LOCALES = ["en", "zh-CN"] as const
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number]
 
 function resolveInitialLocale(): SupportedLocale {
@@ -12,7 +12,7 @@ function resolveInitialLocale(): SupportedLocale {
   if (saved && SUPPORTED_LOCALES.includes(saved as SupportedLocale)) {
     return saved as SupportedLocale
   }
-  return 'zh-CN'
+  return "zh-CN"
 }
 
 const initialLocale = resolveInitialLocale()
@@ -20,10 +20,10 @@ const initialLocale = resolveInitialLocale()
 i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
-    'zh-CN': { translation: zhCN },
+    "zh-CN": { translation: zhCN },
   },
   lng: initialLocale,
-  fallbackLng: 'zh-CN',
+  fallbackLng: "zh-CN",
   interpolation: { escapeValue: false },
 })
 

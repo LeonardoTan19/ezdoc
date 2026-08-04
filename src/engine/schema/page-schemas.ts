@@ -1,5 +1,5 @@
-import { z } from 'zod'
-import { CssLengthSchema, PageOrientationSchema } from './primitives'
+import { z } from "zod"
+import { CssLengthSchema, PageOrientationSchema } from "./primitives"
 
 export const PageMarginsSchema = z.object({
   top: CssLengthSchema,
@@ -18,12 +18,12 @@ export type PageDimensions = z.infer<typeof PageDimensionsSchema>
 export const PageConfigSchema = z
   .object({
     size: z.string().min(1).optional(),
-    orientation: PageOrientationSchema.default('portrait'),
+    orientation: PageOrientationSchema.default("portrait"),
     dimensions: PageDimensionsSchema.optional(),
     margins: PageMarginsSchema,
   })
   .refine((data) => !!(data.size ?? data.dimensions), {
-    message: 'Either page.size or page.dimensions must be specified',
-    path: ['size'],
+    message: "Either page.size or page.dimensions must be specified",
+    path: ["size"],
   })
 export type PageConfig = z.infer<typeof PageConfigSchema>

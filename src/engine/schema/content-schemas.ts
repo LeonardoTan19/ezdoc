@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from "zod"
 import {
   CssColorSchema,
   CssLengthSchema,
@@ -6,7 +6,7 @@ import {
   CssParagraphSpacingSchema,
   FontWeightValueSchema,
   TextAlignSchema,
-} from './primitives'
+} from "./primitives"
 
 // ─── Fonts ───────────────────────────────────────────────────────────────────
 
@@ -42,7 +42,9 @@ export const ParagraphSpacingConfigSchema = z.object({
   before: CssParagraphSpacingSchema,
   after: CssParagraphSpacingSchema,
 })
-export type ParagraphSpacingConfig = z.infer<typeof ParagraphSpacingConfigSchema>
+export type ParagraphSpacingConfig = z.infer<
+  typeof ParagraphSpacingConfigSchema
+>
 
 export const ParagraphConfigSchema = z.object({
   align: TextAlignSchema,
