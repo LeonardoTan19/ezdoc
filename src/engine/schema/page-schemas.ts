@@ -15,15 +15,9 @@ export const PageDimensionsSchema = z.object({
 })
 export type PageDimensions = z.infer<typeof PageDimensionsSchema>
 
-export const PageConfigSchema = z
-  .object({
-    size: z.string().min(1).optional(),
-    orientation: PageOrientationSchema.default("portrait"),
-    dimensions: PageDimensionsSchema.optional(),
-    margins: PageMarginsSchema,
-  })
-  .refine((data) => !!(data.size ?? data.dimensions), {
-    message: "Either page.size or page.dimensions must be specified",
-    path: ["size"],
-  })
+export const PageConfigSchema = z.object({
+  orientation: PageOrientationSchema.default("portrait"),
+  dimensions: PageDimensionsSchema,
+  margins: PageMarginsSchema,
+})
 export type PageConfig = z.infer<typeof PageConfigSchema>

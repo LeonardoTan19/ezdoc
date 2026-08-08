@@ -14,6 +14,7 @@ import {
 import { useSchemaForm } from "./schema-form-context"
 import { FieldShell } from "./FieldShell"
 import { FontFamilyField } from "./FontFamilyField"
+import { PageSizeField } from "./PageSizeField"
 import { presetsForPath } from "./font-presets"
 
 interface SchemaFormFieldProps {
@@ -43,6 +44,27 @@ export function SchemaFormField({ descriptor }: SchemaFormFieldProps) {
           <span>{label}</span>
         </Label>
       </FieldShell>
+    )
+  }
+
+  // ═══ Object: Page dimensions — 具名尺寸下拉 + 手输宽高 ═══
+  // 匹配整条路径而不是末段：`size` 在 content.*.style 下是字号,同名不同义 ——
+  // 所以标签也不能走 ruleField.size（那是「大小」,指字号）。下拉选中具名尺寸
+  // 会整体覆写 dimensions；下方的 width/height 输入保留自定义尺寸的直接编辑。
+  if (descriptor.path === "page.dimensions") {
+    return (
+      <div className="grid gap-1.5">
+        <FieldShell path={descriptor.path} label={t("pageSize.label")}>
+          <PageSizeField path={descriptor.path} />
+        </FieldShell>
+        {descriptor.children && descriptor.children.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {descriptor.children.map((child) => (
+              <SchemaFormField key={child.path} descriptor={child} />
+            ))}
+          </div>
+        )}
+      </div>
     )
   }
 

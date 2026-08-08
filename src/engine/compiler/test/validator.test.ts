@@ -54,8 +54,8 @@ describe("validateRule", () => {
       },
     }
     invalidRule.page = {
-      size: "",
       orientation: "horizontal",
+      dimensions: { width: "foo", height: "bar" },
       margins: { top: "37mm", right: "26mm", bottom: "35mm", left: "28mm" },
     }
 
@@ -68,7 +68,8 @@ describe("validateRule", () => {
         "content.body.paragraph.indent: CSS_LENGTH",
         "content.body.paragraph.spacing.lineHeight: CSS_LINE_HEIGHT",
         "content.body.paragraph.spacing.before: CSS_PARAGRAPH_SPACING",
-        "page.size: NON_EMPTY_STRING",
+        "page.dimensions.width: CSS_LENGTH",
+        "page.dimensions.height: CSS_LENGTH",
         "page.orientation: PAGE_ORIENTATION",
       ])
     )
@@ -208,20 +209,20 @@ describe("validateRule", () => {
     expect(validateRule(nullRule).valid).toBe(true)
   })
 
-  it("returns invalid when page has neither size nor dimensions", () => {
+  it("returns invalid when page dimensions are missing", () => {
     const invalidRule = createValidRule()
-    invalidRule.page.size = undefined as unknown as string
-    invalidRule.page.dimensions = undefined
+    delete (invalidRule.page as { dimensions?: unknown }).dimensions
 
     const result = validateRule(invalidRule)
     expect(result.valid).toBe(false)
-    expect(result.errors).toContain("page.size: PAGE_SIZE_OR_DIMENSIONS")
+    expect(result.errors).toContain(
+      "page.dimensions: PAGE_DIMENSIONS_REQUIRED"
+    )
   })
 
-  it("returns valid when page has custom dimensions instead of named size", () => {
+  it("returns valid when page has custom dimensions", () => {
     const validRule = createValidRule()
-    validRule.page.size = undefined as unknown as string
-    validRule.page.dimensions = { width: "210mm", height: "297mm" }
+    validRule.page.dimensions = { width: "120mm", height: "180mm" }
 
     const result = validateRule(validRule)
     expect(result.valid).toBe(true)

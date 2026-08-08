@@ -126,7 +126,9 @@ pagination:
       anchor: center
       offset: 0mm
 page:
-  size: A4
+  dimensions:
+    width: 210mm
+    height: 297mm
   orientation: portrait
   margins:
     top: 34.58mm

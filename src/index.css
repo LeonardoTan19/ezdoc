@@ -250,6 +250,15 @@ body {
      tracks the scaled size. Defaults to 1 when unset. */
   .paper-stack {
     zoom: var(--preview-scale, 1);
+
+    /* The stack centers sheets (items-center) and its width comes from the
+       stage's content box. A sheet wider than the stage would overflow
+       symmetrically, and the left overflow is unreachable — scrollLeft cannot
+       go negative. Growing the stack to its widest sheet keeps the whole page
+       inside the scrollable area. Landscape hits this by default (A4 landscape
+       is ~1123px, wider than a typical preview pane); portrait hits it once the
+       pane is narrow or the zoom is high. */
+    min-width: fit-content;
   }
 
   /* Scrollbar theming — uses design tokens so thumb and track follow light/dark. */

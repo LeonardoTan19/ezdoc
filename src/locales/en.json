@@ -356,7 +356,7 @@
 			"boolean": "Must be a boolean",
 			"enterStyle": "Must be paragraph or lineBreak",
 			"missingOrInvalidField": "Missing field or invalid type",
-			"pageSizeOrDimensions": "Must provide size or dimensions(width/height)",
+			"pageDimensionsRequired": "Must provide dimensions(width/height)",
 			"pageOrientation": "Must be portrait or landscape",
 			"object": "Must be an object",
 			"paginationSectionsRequired": "paginationSections is required when pagination is enabled",
@@ -432,5 +432,10 @@
 		"sourceHanSans": "Source Han Sans SC",
 		"editorSongti": "SongTi (SimSun)",
 		"custom": "Custom"
+	},
+	"pageSize": {
+		"label": "Paper size",
+		"custom": "Custom (use dimensions)",
+		"unsupported": "{{name}} (unsupported — renders as A4)"
 	}
 }

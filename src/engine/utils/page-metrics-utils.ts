@@ -6,7 +6,6 @@ type ConvertibleCssLengthUnit = "mm" | "cm" | "in" | "pt" | "px"
 type IntegerRatio = { numerator: bigint; denominator: bigint }
 type PageDimensionsInBaseUnits = { width: number; height: number }
 
-const DEFAULT_PAGE_SIZE = "A4"
 const DEFAULT_ORIENTATION: PageOrientation = "portrait"
 const DECIMAL_POINT = "."
 
@@ -20,15 +19,10 @@ export const UNIT = {
 
 export const MM_BASE_UNITS = UNIT.MM
 
+/** A4 纵向（210mm × 297mm），dimensions 缺省时的兜底。 */
 const DEFAULT_PAGE_DIMENSIONS: PageDimensionsInBaseUnits = {
   width: 30_240_000,
   height: 42_768_000,
-}
-
-const PAGE_SIZE_DIMENSIONS: Record<string, PageDimensionsInBaseUnits> = {
-  A4: DEFAULT_PAGE_DIMENSIONS,
-  A3: { width: 42_768_000, height: 60_480_000 },
-  Letter: { width: 31_089_600, height: 40_233_600 },
 }
 
 const CONVERTIBLE_LENGTH_PATTERN = /^(-?(?:\d+\.?\d*|\.\d+))(mm|cm|in|pt|px)$/
@@ -195,7 +189,6 @@ function normalizeLength(value: CssLength | undefined): string | null {
 }
 
 export function resolvePageDimensions(
-  size: RuleConfig["page"]["size"] | undefined,
   orientation: RuleConfig["page"]["orientation"],
   dimensions?: RuleConfig["page"]["dimensions"]
 ): { width: string; height: string } {
@@ -203,18 +196,15 @@ export function resolvePageDimensions(
   const customWidth = normalizeLength(dimensions?.width)
   const customHeight = normalizeLength(dimensions?.height)
 
-  const fallbackBaseUnits =
-    PAGE_SIZE_DIMENSIONS[size ?? DEFAULT_PAGE_SIZE] ??
-    PAGE_SIZE_DIMENSIONS[DEFAULT_PAGE_SIZE] ??
-    DEFAULT_PAGE_DIMENSIONS
-  const fallbackBase = {
-    width: formatMmCssLength(fallbackBaseUnits.width),
-    height: formatMmCssLength(fallbackBaseUnits.height),
-  }
+  // 显式 dimensions 优先；缺省退回 A4 纵向。具名尺寸（A4/A3/…）是 UI 层下拉
+  // 候选，选中后已解析成显式 dimensions，引擎不再查具名表。
   const base =
     customWidth && customHeight
       ? { width: customWidth, height: customHeight }
-      : fallbackBase
+      : {
+          width: formatMmCssLength(DEFAULT_PAGE_DIMENSIONS.width),
+          height: formatMmCssLength(DEFAULT_PAGE_DIMENSIONS.height),
+        }
 
   if (normalizedOrientation === "landscape") {
     return {
@@ -227,11 +217,7 @@ export function resolvePageDimensions(
 }
 
 export function getPageContentHeightPx(page: RuleConfig["page"]): number {
-  const dimensions = resolvePageDimensions(
-    page.size,
-    page.orientation,
-    page.dimensions
-  )
+  const dimensions = resolvePageDimensions(page.orientation, page.dimensions)
   const pageHeightBaseUnits = cssLengthToBaseUnits(
     dimensions.height as CssLength
   )
@@ -241,11 +227,7 @@ export function getPageContentHeightPx(page: RuleConfig["page"]): number {
 }
 
 export function getPageContentWidthPx(page: RuleConfig["page"]): number {
-  const dimensions = resolvePageDimensions(
-    page.size,
-    page.orientation,
-    page.dimensions
-  )
+  const dimensions = resolvePageDimensions(page.orientation, page.dimensions)
   const pageWidthBaseUnits = cssLengthToBaseUnits(dimensions.width as CssLength)
   const leftBaseUnits = cssLengthToBaseUnits(page.margins.left)
   const rightBaseUnits = cssLengthToBaseUnits(page.margins.right)
@@ -258,11 +240,7 @@ export function resolvePdfPageFormatMm(page: RuleConfig["page"] | undefined): {
   height: number
 } {
   const orientation = normalizeOrientation(page?.orientation)
-  const dimensions = resolvePageDimensions(
-    page?.size,
-    orientation,
-    page?.dimensions
-  )
+  const dimensions = resolvePageDimensions(orientation, page?.dimensions)
 
   return {
     orientation,

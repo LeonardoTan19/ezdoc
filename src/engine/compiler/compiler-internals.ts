@@ -1,5 +1,5 @@
 import type { AtRule, StyleDeclaration, StyleRule } from "./types"
-import type { ContentItemConfig, PageConfig, RuleConfig } from "../schema"
+import type { ContentItemConfig, RuleConfig } from "../schema"
 import { toCssCustomProperty } from "./css-variable"
 import {
   sanitizeCssProperty,
@@ -141,17 +141,12 @@ export function resolveHeadingTargets(
     })
 }
 
-export function buildPageSizeValue(
-  page: PageConfig,
-  dimensions: { width: string; height: string }
-): string {
-  const size = sanitizeCssValue(page.size)
-  const orientation = sanitizeCssValue(page.orientation ?? "portrait")
-
-  if (size.length > 0) {
-    return `${size} ${orientation}`.trim()
-  }
-
+export function buildPageSizeValue(dimensions: {
+  width: string
+  height: string
+}): string {
+  // 具名尺寸已在 resolvePageDimensions 里解析成显式宽高，横向的宽高交换也已完成，
+  // 这里直接拼 `@page size` 的 `<width> <height>`，不再附加 landscape 关键字。
   return `${dimensions.width} ${dimensions.height}`
 }
 

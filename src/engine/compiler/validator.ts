@@ -366,22 +366,12 @@ function validatePage(
     return
   }
 
-  const hasNamedSize =
-    typeof page.size === "string" && page.size.trim().length > 0
-  const hasCustomDimensions = isObject(page.dimensions)
-  if (!hasNamedSize && !hasCustomDimensions) {
+  if (page.dimensions === undefined) {
     pushError(
       issues,
-      `${path}.size`,
-      ValidationErrorCode.PAGE_SIZE_OR_DIMENSIONS
+      `${path}.dimensions`,
+      ValidationErrorCode.PAGE_DIMENSIONS_REQUIRED
     )
-  }
-
-  if (
-    page.size !== undefined &&
-    (typeof page.size !== "string" || page.size.trim().length === 0)
-  ) {
-    pushError(issues, `${path}.size`, ValidationErrorCode.NON_EMPTY_STRING)
   }
 
   if (page.orientation !== undefined) {

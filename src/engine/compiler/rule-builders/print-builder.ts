@@ -16,11 +16,10 @@ export function buildPrintRules(
   host: HostSelectors
 ): StyleNode[] {
   const pageDimensions = resolvePageDimensions(
-    config.page.size,
     config.page.orientation,
     config.page.dimensions
   )
-  const pageSizeValue = buildPageSizeValue(config.page, pageDimensions)
+  const pageSizeValue = buildPageSizeValue(pageDimensions)
   const pageMarginValue = `${sanitizeCssValue(config.page.margins.top)} ${sanitizeCssValue(config.page.margins.right)} ${sanitizeCssValue(config.page.margins.bottom)} ${sanitizeCssValue(config.page.margins.left)}`
 
   return [

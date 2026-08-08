@@ -356,7 +356,7 @@
 			"boolean": "必须是布尔值",
 			"enterStyle": "必须是 paragraph 或 lineBreak",
 			"missingOrInvalidField": "字段缺失或类型错误",
-			"pageSizeOrDimensions": "必须提供 size 或 dimensions(width/height)",
+			"pageDimensionsRequired": "必须提供 dimensions(width/height)",
 			"pageOrientation": "必须是 portrait 或 landscape",
 			"object": "必须是对象",
 			"paginationSectionsRequired": "页码启用时必须提供 section 页码配置对象",
@@ -432,5 +432,10 @@
 		"sourceHanSans": "思源黑体",
 		"editorSongti": "宋体（SimSun）",
 		"custom": "自定义"
+	},
+	"pageSize": {
+		"label": "纸张尺寸",
+		"custom": "自定义（用 dimensions 指定）",
+		"unsupported": "{{name}}（不支持，按 A4 渲染）"
 	}
 }

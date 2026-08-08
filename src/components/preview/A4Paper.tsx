@@ -12,6 +12,19 @@ interface A4PaperProps {
   content: string
 }
 
+/**
+ * 纸张几何取自编译产物的 token，而不是写死 210mm × 297mm。
+ *
+ * `--page-dimension-*` 由 token-generator 经 resolvePageDimensions 产出，横向
+ * 时宽高已经交换过；写死尺寸会让预览在 orientation 切到 landscape 后仍是纵向，
+ * 而分页（getPageContent*Px 走同一函数）和打印（print-builder 用同两个变量）
+ * 都已按横向计算，三者就此对不上。回退值是 A4 纵向，覆盖规则尚未注入的首帧。
+ */
+const PAPER_GEOMETRY: React.CSSProperties = {
+  width: "var(--page-dimension-width, 210mm)",
+  minHeight: "var(--page-dimension-height, 297mm)",
+}
+
 export function A4Paper({ content }: A4PaperProps) {
   const compiledRule = useRuleStore((s) => s.compiledRule)
   const paginationConfig = useRuleStore((s) => s.currentRule?.pagination)
@@ -85,7 +98,8 @@ export function A4Paper({ content }: A4PaperProps) {
               <article
                 key={idx}
                 data-page-index={idx + 1}
-                className="paper-sheet preview-content relative min-h-[297mm] w-[210mm] bg-background shadow-lg"
+                className="paper-sheet preview-content relative bg-background shadow-lg"
+                style={PAPER_GEOMETRY}
               >
                 <div dangerouslySetInnerHTML={{ __html: pageHtml }} />
                 {paginationEnabled && meta?.pagination && (
@@ -106,7 +120,10 @@ export function A4Paper({ content }: A4PaperProps) {
         className="paper-measure pointer-events-none fixed top-0 left-[-9999px] opacity-0"
         aria-hidden="true"
       >
-        <article className="paper-sheet w-[210mm]">
+        <article
+          className="paper-sheet"
+          style={{ width: PAPER_GEOMETRY.width }}
+        >
           <div ref={measureRef} className="preview-content" />
         </article>
       </div>

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { isTauri, trackedInvoke } from "@/lib/tauri"
 import { buildExportHtml } from "@/lib/export/build-export-html"
 import { pdfErrorCodeToI18nKey } from "@/lib/export/pdf-error-codes"
+import { resolvePdfPageFormatMm } from "@/engine/utils/page-metrics-utils"
 import { useRuleStore } from "@/stores/rule-store"
 import { useDocStore } from "@/stores/doc-store"
 import { useSettingsStore } from "@/stores/settings-store"
@@ -71,11 +72,11 @@ export function usePdfExport() {
       window.alert(t("pdfExport.errors.unknown"))
       return
     }
+    const format = resolvePdfPageFormatMm(pageConfig)
     const html = buildExportHtml({
       pages,
       ruleCssText: getRuleCssText(),
-      pageSize: pageConfig?.size,
-      orientation: pageConfig?.orientation,
+      page: pageConfig,
     })
 
     if (isTauriEnv) {
@@ -93,8 +94,10 @@ export function usePdfExport() {
             html,
             outputPath,
             chromiumPath: chromiumPath || undefined,
-            orientation: pageConfig?.orientation ?? "portrait",
+            orientation: format.orientation,
             printBackground: true,
+            paperWidthMm: format.width,
+            paperHeightMm: format.height,
           },
         })
         window.alert(t("pdfExport.success", { path: result.outputPath }))

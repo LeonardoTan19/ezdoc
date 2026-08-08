@@ -16,8 +16,8 @@ export const ERROR_CODE_TO_I18N_KEY: Record<ErrorCode, string> = {
   [ValidationErrorCode.BOOLEAN]: "errors.validator.boolean",
   [ValidationErrorCode.ENTER_STYLE]: "errors.validator.enterStyle",
   [ValidationErrorCode.PAGE_ORIENTATION]: "errors.validator.pageOrientation",
-  [ValidationErrorCode.PAGE_SIZE_OR_DIMENSIONS]:
-    "errors.validator.pageSizeOrDimensions",
+  [ValidationErrorCode.PAGE_DIMENSIONS_REQUIRED]:
+    "errors.validator.pageDimensionsRequired",
   [ValidationErrorCode.VERTICAL_ANCHOR]: "errors.validator.verticalAnchor",
   [ValidationErrorCode.HORIZONTAL_ANCHOR]: "errors.validator.horizontalAnchor",
   [ValidationErrorCode.PAGINATION_NUMBER_STYLE]:

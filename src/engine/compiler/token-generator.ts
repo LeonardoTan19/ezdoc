@@ -26,7 +26,6 @@ function setParagraphSpacingToken(
 export function generateRuleTokens(config: RuleConfig): Record<string, string> {
   const tokens: Record<string, string> = {}
   const pageDimensions = resolvePageDimensions(
-    config.page.size,
     config.page.orientation,
     config.page.dimensions
   )
@@ -86,7 +85,6 @@ export function generateRuleTokens(config: RuleConfig): Record<string, string> {
     )
   })
 
-  setToken(tokens, "page.size", config.page.size ?? "A4")
   setToken(tokens, "page.orientation", config.page.orientation ?? "portrait")
   setToken(tokens, "page.margins.top", config.page.margins.top)
   setToken(tokens, "page.margins.right", config.page.margins.right)

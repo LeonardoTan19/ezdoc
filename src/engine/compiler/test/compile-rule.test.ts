@@ -93,6 +93,23 @@ describe("compileRule", () => {
     expect(compiled.cssText).not.toContain("letter-spacing")
   })
 
+  it("swaps the page dimension tokens when orientation is landscape", () => {
+    // 预览纸张、分页几何与打印规则都读这两个 token，所以横向交换必须发生在
+    // token 层 —— 任一消费方自己写死尺寸，三者就会对不上。
+    const portrait = compileRule(createValidRule(), DEFAULT_HOST)
+    expect(portrait.tokens["--page-dimension-width"]).toBe("210mm")
+    expect(portrait.tokens["--page-dimension-height"]).toBe("297mm")
+
+    const rule = createValidRule()
+    rule.page.orientation = "landscape"
+    const landscape = compileRule(rule, DEFAULT_HOST)
+
+    expect(landscape.tokens["--page-dimension-width"]).toBe("297mm")
+    expect(landscape.tokens["--page-dimension-height"]).toBe("210mm")
+    expect(landscape.cssText).toContain("--page-dimension-width: 297mm;")
+    expect(landscape.cssText).toContain("size: 297mm 210mm;")
+  })
+
   it("uses injected custom host selectors instead of defaults", () => {
     const customHost: HostSelectors = {
       rootContent: [".custom-preview", ".custom-export"],

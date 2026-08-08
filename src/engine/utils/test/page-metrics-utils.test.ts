@@ -39,8 +39,11 @@ describe("page-metrics-utils", () => {
     expect(isConvertibleCssLength("2em")).toBe(false)
   })
 
-  it("resolves named page size from UNIT-based constants", () => {
-    const dimensions = resolvePageDimensions("Letter", "portrait")
+  it("resolves explicit dimensions to mm strings", () => {
+    const dimensions = resolvePageDimensions("portrait", {
+      width: "215.9mm",
+      height: "279.4mm",
+    })
 
     expect(dimensions.width).toBe("215.9mm")
     expect(dimensions.height).toBe("279.4mm")
@@ -56,7 +59,6 @@ describe("page-metrics-utils", () => {
 
   it("resolves custom dimensions and applies landscape swap", () => {
     const page: PageConfig = {
-      size: "A4",
       orientation: "landscape",
       dimensions: {
         width: "200mm",
@@ -75,5 +77,17 @@ describe("page-metrics-utils", () => {
     expect(format.orientation).toBe("landscape")
     expect(format.width).toBeCloseTo(100, 10)
     expect(format.height).toBeCloseTo(200, 10)
+  })
+
+  it("falls back to A4 when dimensions are absent", () => {
+    // dimensions 必填,但解析函数仍要能兜底（buildExportHtml 的 page 可省略）。
+    expect(resolvePageDimensions("portrait", undefined)).toEqual({
+      width: "210mm",
+      height: "297mm",
+    })
+    expect(resolvePageDimensions("landscape", undefined)).toEqual({
+      width: "297mm",
+      height: "210mm",
+    })
   })
 })

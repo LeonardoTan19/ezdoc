@@ -1,8 +1,15 @@
+import type { RuleConfig } from "@/engine"
+import { resolvePdfPageFormatMm } from "@/engine/utils/page-metrics-utils"
+
 export interface BuildExportHtmlOptions {
   pages: string[]
   ruleCssText: string
-  pageSize?: string
-  orientation?: "portrait" | "landscape"
+  /**
+   * 页面配置。@page 的纸张尺寸由它经 resolvePdfPageFormatMm 解析而来 —— 具名
+   * 尺寸（A4/A3/…）与自定义 dimensions 都走这一条路径，横向的宽高交换也在其中。
+   * 省略时按 A4 纵向。
+   */
+  page?: RuleConfig["page"]
   lang?: string
 }
 
@@ -18,13 +25,7 @@ html, body { writing-mode: horizontal-tb; margin: 0; padding: 0; }
 `
 
 export function buildExportHtml(options: BuildExportHtmlOptions): string {
-  const {
-    pages,
-    ruleCssText,
-    pageSize = "A4",
-    orientation = "portrait",
-    lang = "zh-CN",
-  } = options
+  const { pages, ruleCssText, page: pageConfig, lang = "zh-CN" } = options
 
   const sheets = pages
     .map(
@@ -32,7 +33,11 @@ export function buildExportHtml(options: BuildExportHtmlOptions): string {
     )
     .join("\n")
 
-  const pageRule = `@page { size: ${pageSize} ${orientation}; margin: 0; }`
+  // 发实测宽高而非「具名尺寸 + 关键字」：后者表达不了自定义 dimensions，此前
+  // 在只给 dimensions 的规则上会静默退成 A4。宽高已含横向交换，所以不再附加
+  // landscape 关键字 —— 附加会让浏览器在已交换的尺寸上再转一次。
+  const format = resolvePdfPageFormatMm(pageConfig)
+  const pageRule = `@page { size: ${format.width}mm ${format.height}mm; margin: 0; }`
 
   return `<!DOCTYPE html>
 <html lang="${lang}">

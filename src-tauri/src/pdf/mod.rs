@@ -37,6 +37,10 @@ pub struct ExportPdfArgs {
     pub orientation: String,
     #[serde(default)]
     pub print_background: bool,
+    #[serde(default)]
+    pub paper_width_mm: Option<f64>,
+    #[serde(default)]
+    pub paper_height_mm: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
