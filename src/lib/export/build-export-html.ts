@@ -14,7 +14,7 @@ export interface BuildExportHtmlOptions {
 }
 
 // 强制分页:每个 sheet 一页,最后一页不留多余空白页。
-// 抵消预览容器样式(缩放/flex),对齐 gov-draft weasy-export 的 print_override_css。
+// 抵消预览容器样式(缩放/flex),对齐 weasy-export 的 print_override_css。
 const PRINT_OVERRIDE_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 .paper-stack { display: block; width: auto; min-width: 0; transform: none; zoom: 1; }

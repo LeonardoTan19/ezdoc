@@ -3,10 +3,10 @@
 		"editorPanelAria": "Editor",
 		"previewPanelAria": "Preview",
 		"resizerAria": "Resize between editor and preview",
-		"defaultDocument": "# Official Document Notice\n\nDear all departments:\nThis is a sample document for gov-draft.\n\n## Schedule\n- Date: 2025-10-09 to 2025-10-11\n- Venue: Provincial Conference Center\n\n## Requirements\nPlease prepare a speech within 3 minutes.\n\n::: body.paragraph.align:right\nGeneral Office\n2025-09-26\n:::"
+		"defaultDocument": "# Official Document Notice\n\nDear all departments:\nThis is a sample document for ezdoc.\n\n## Schedule\n- Date: 2025-10-09 to 2025-10-11\n- Venue: Provincial Conference Center\n\n## Requirements\nPlease prepare a speech within 3 minutes.\n\n::: body.paragraph.align:right\nGeneral Office\n2025-09-26\n:::"
 	},
 	"topbar": {
-		"title": "gov-draft Official Document Typesetting System",
+		"title": "ezdoc Official Document Typesetting System",
 		"ruleLabel": "Rule",
 		"languageSwitcherAria": "Language switcher",
 		"themeSwitcherAria": "Theme switcher",

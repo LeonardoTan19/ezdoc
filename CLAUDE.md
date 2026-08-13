@@ -60,9 +60,9 @@ Rust entry `src-tauri/src/lib.rs`. Custom `external-navigation` plugin: external
 
 ## Project context
 
-Migration in progress from `gov-draft` (Vue 3 + Express) to ezdoc (Tauri + React 19 + shadcn). Engine is ported. App layer substantially built: Zustand stores (`doc-store`, `rule-store`, `settings-store`), hooks (`use-markdown`, `use-paginator`, `use-style-injector`, `use-split-pane`, `use-rule-engine`, `use-file-system`), split-pane editor/preview UI wired in `App.tsx`. Settings panels still pending.
+App layer substantially built: Zustand stores (`doc-store`, `rule-store`, `settings-store`), hooks (`use-markdown`, `use-paginator`, `use-style-injector`, `use-split-pane`, `use-rule-engine`, `use-file-system`), split-pane editor/preview UI wired in `App.tsx`. Settings panels still pending.
 
-Authoritative design: **`docs/2026-06-02-govdraft-to-ezdoc-migration-design.md`**; phased plans in **`docs/superpowers/plans/`**. Read the design doc before structural changes. Decisions made there: no `types/` dir (types come from `engine/index.ts`), no `RuleEngine` class (pure functions), no adapter layer (React hooks), PDF export deferred, `HostSelectors` required with no engine default.
+Key design decisions: no `types/` dir (types come from `engine/index.ts`), no `RuleEngine` class (pure functions), no adapter layer (React hooks), PDF export deferred, `HostSelectors` required with no engine default.
 
 ## Conventions
 

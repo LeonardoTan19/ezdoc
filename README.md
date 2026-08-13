@@ -123,7 +123,7 @@ bunx vitest run -t "test name"            # 按名称过滤
 
 ## 项目背景
 
-本项目是从 `gov-draft`（Vue 3 + Express）向 Tauri + React 19 迁移的重写版本。排版引擎已完整移植并重构，应用层（编辑器、预览、状态管理）已基本完成。详细设计见 `docs/superpowers/plans/`。
+本项目是一个 Markdown 转版式文档的编辑器：编写 Markdown，选择排版规则（如 GB/T 9704），引擎将规则编译为 CSS 并把 Markdown 解析为 HTML，用于 A4 预览。排版引擎与应用层（编辑器、预览、状态管理）已基本完成。
 
 ## 许可证
 
