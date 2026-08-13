@@ -1,6 +1,16 @@
 import { EditorView } from "@codemirror/view"
 
-export type FormatAction = "bold" | "h1" | "h2" | "h3" | "ul" | "ol"
+export type FormatAction =
+  | "bold"
+  | "h1"
+  | "h2"
+  | "h3"
+  | "h4"
+  | "h5"
+  | "h6"
+  | "body"
+  | "ul"
+  | "ol"
 
 type ChangeSpec = { from: number; to?: number; insert?: string }
 
@@ -56,6 +66,28 @@ export function toggleHeading(view: EditorView, level: number): boolean {
       })
     } else {
       changes.push({ from: line.from, insert: prefix })
+    }
+  }
+
+  if (changes.length === 0) return false
+  view.dispatch({ changes })
+  return true
+}
+
+/** 正文:移除选区所在行的标题前缀,使其成为普通正文段落;已是正文则无变化。 */
+export function toggleParagraph(view: EditorView): boolean {
+  const { state } = view
+  const { from, to } = state.selection.main
+  const changes: ChangeSpec[] = []
+
+  const startLine = state.doc.lineAt(from)
+  const endLine = state.doc.lineAt(to)
+
+  for (let no = startLine.number; no <= endLine.number; no++) {
+    const line = state.doc.line(no)
+    const m = line.text.match(/^(#{1,6})\s/)
+    if (m) {
+      changes.push({ from: line.from, to: line.from + m[0].length })
     }
   }
 
@@ -125,6 +157,14 @@ export function executeFormat(view: EditorView, action: FormatAction): boolean {
       return toggleHeading(view, 2)
     case "h3":
       return toggleHeading(view, 3)
+    case "h4":
+      return toggleHeading(view, 4)
+    case "h5":
+      return toggleHeading(view, 5)
+    case "h6":
+      return toggleHeading(view, 6)
+    case "body":
+      return toggleParagraph(view)
     case "ul":
       return toggleUnorderedList(view)
     case "ol":

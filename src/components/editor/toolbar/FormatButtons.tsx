@@ -3,49 +3,26 @@ import { Button } from "@/components/ui/button"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   TextBoldIcon,
-  Heading01Icon,
-  Heading02Icon,
-  Heading03Icon,
   LeftToRightListBulletIcon,
   LeftToRightListNumberIcon,
 } from "@hugeicons/core-free-icons"
 import type { CodeMirrorHandle } from "../CodeMirrorReact"
 import type { FormatAction } from "../core/features/format-commands"
+import { ContentLevelMenu } from "./ContentLevelMenu"
 
 interface FormatButtonsProps {
   editorRef: React.RefObject<CodeMirrorHandle | null>
 }
 
-const actions: {
+interface FormatActionOption {
   action: FormatAction
   icon: typeof TextBoldIcon
   titleKey: string
   labelKey: string
-}[] = [
-  {
-    action: "bold",
-    icon: TextBoldIcon,
-    titleKey: "toolbar.formatBoldTitle",
-    labelKey: "toolbar.formatBold",
-  },
-  {
-    action: "h1",
-    icon: Heading01Icon,
-    titleKey: "toolbar.formatH1Title",
-    labelKey: "toolbar.formatH1",
-  },
-  {
-    action: "h2",
-    icon: Heading02Icon,
-    titleKey: "toolbar.formatH2Title",
-    labelKey: "toolbar.formatH2",
-  },
-  {
-    action: "h3",
-    icon: Heading03Icon,
-    titleKey: "toolbar.formatH3Title",
-    labelKey: "toolbar.formatH3",
-  },
+}
+
+/** 列表按钮：仍在工具栏直接显示。 */
+const listActions: FormatActionOption[] = [
   {
     action: "ul",
     icon: LeftToRightListBulletIcon,
@@ -65,7 +42,20 @@ export function FormatButtons({ editorRef }: FormatButtonsProps) {
 
   return (
     <>
-      {actions.map(({ action, icon, titleKey, labelKey }) => (
+      <Button
+        variant="ghost"
+        size="sm"
+        title={t("toolbar.formatBoldTitle")}
+        aria-label={t("toolbar.formatBold")}
+        onClick={() => editorRef.current?.format("bold")}
+      >
+        <HugeiconsIcon icon={TextBoldIcon} />
+      </Button>
+
+      {/* 内容层级（正文/标题/自定义等级）独立成组件 */}
+      <ContentLevelMenu editorRef={editorRef} />
+
+      {listActions.map(({ action, icon, titleKey, labelKey }) => (
         <Button
           key={action}
           variant="ghost"

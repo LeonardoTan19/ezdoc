@@ -4,6 +4,7 @@ import { EditorState } from "@codemirror/state"
 import {
   toggleBold,
   toggleHeading,
+  toggleParagraph,
   toggleUnorderedList,
   toggleOrderedList,
   executeFormat,
@@ -78,6 +79,26 @@ describe("toggleHeading", () => {
   })
 })
 
+describe("toggleParagraph", () => {
+  it("strips heading prefix from a heading line", () => {
+    const view = mkView("## A line", 0)
+    toggleParagraph(view)
+    expect(doc(view)).toBe("A line")
+  })
+
+  it("strips heading prefixes from all lines in selection", () => {
+    const view = mkView("# one\n## two\nplain", 0, 18)
+    toggleParagraph(view)
+    expect(doc(view)).toBe("one\ntwo\nplain")
+  })
+
+  it("leaves plain lines unchanged and reports no change", () => {
+    const view = mkView("plain text", 0)
+    expect(toggleParagraph(view)).toBe(false)
+    expect(doc(view)).toBe("plain text")
+  })
+})
+
 describe("toggleUnorderedList", () => {
   it('adds "- " prefix', () => {
     const view = mkView("item", 0)
@@ -129,6 +150,22 @@ describe("executeFormat", () => {
     const view = mkView("hello", 0)
     executeFormat(view, "h1")
     expect(doc(view)).toBe("# hello")
+  })
+
+  it("dispatches to toggleHeading for h4/h5/h6 actions", () => {
+    const view4 = mkView("x", 0)
+    executeFormat(view4, "h4")
+    expect(doc(view4)).toBe("#### x")
+
+    const view6 = mkView("x", 0)
+    executeFormat(view6, "h6")
+    expect(doc(view6)).toBe("###### x")
+  })
+
+  it('dispatches to toggleParagraph for "body" action', () => {
+    const view = mkView("## x", 0)
+    executeFormat(view, "body")
+    expect(doc(view)).toBe("x")
   })
 
   it("dispatches for ul and ol", () => {
