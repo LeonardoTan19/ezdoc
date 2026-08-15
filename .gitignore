@@ -32,4 +32,5 @@ bench/history.jsonl
 *.njsproj
 *.sln
 *.sw?
+.claude
 .tokensave

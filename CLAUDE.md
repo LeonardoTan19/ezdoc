@@ -1,73 +1,64 @@
 # CLAUDE.md
 
-Guidance for Claude Code working in this repository.
-
 ## Commands
 
-**Bun** package manager. Frontend is Vite + React 19; desktop shell is Tauri 2 (Rust).
+Bun package manager; Vite + React 19 frontend, Tauri 2 desktop shell.
 
 ```bash
-bun install              # install dependencies
+bun install
+bun run dev                # Vite on port 1420 (strict)
+bun run tauri dev          # full desktop app
+bun run build              # tsc -b && vite build
+bun run typecheck          # tsc --noEmit only; less strict than build
+bun run lint               # eslint .
+bun run format             # prettier --write "**/*.{ts,tsx}"
+bun run tauri build
 
-bun run dev              # Vite dev server on port 1420 (strict)
-bun run tauri dev        # full Tauri app (spawns `bun run dev`)
+bunx vitest run
+bunx vitest run <path>     # single test file
+bunx vitest run -t "name"  # test name filter
 
-bun run build            # tsc -b && vite build (type-checks whole project, then bundles)
-bun run typecheck        # tsc --noEmit only
-bun run tauri build      # produce desktop bundles
-
-bun run release <major|minor|patch|x.y.z>   # bump versions + CHANGELOG scaffold (step 1)
-bun run release commit                      # quality gate (build + tests), then git add, commit, tag (step 2)
-
-bun run lint             # eslint .
-bun run format           # prettier --write "**/*.{ts,tsx}"
-
-bunx vitest run                                              # all tests once (no `test` script)
-bunx vitest                                                  # watch mode
-bunx vitest run src/engine/compiler/test/validator.test.ts  # single file
-bunx vitest run -t "name of test"                            # filter by name
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml
 
 bun bench/engine-bench.ts [--group parser|compiler|utils|end-to-end] [--no-log]
+bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
+bun run release commit                     # build + tests, commit, tag
 ```
 
-- Tests live in `test/` subdirs next to code (e.g. `src/engine/compiler/test/`). Vitest: jsdom + globals; include glob `src/**/test/**/*.test.ts` and `src/**/*.test.ts`.
-- Prettier is non-default: **no semicolons, double quotes**, 2-space tabs, 80 col, ES5 trailing commas.
-- Engine benchmark in `bench/` (tinybench, run via `bun`, no package.json script). `bench/history.jsonl` is gitignored (machine-specific); script + README are untracked.
+Tests live beside code in `test/` directories. Vitest uses jsdom and globals.
 
 ## Architecture
 
-ezdoc is a Markdown-to-styled-document editor: author Markdown, pick a typography "rule" (e.g. GB/T 9704), and the engine compiles that rule to CSS and parses the Markdown to HTML for an A4 preview.
+ezdoc compiles Markdown and typography rules into a paginated styled-document preview.
 
-### The engine (`src/engine/`)
+### Engine (`src/engine/`)
 
-**Pure TypeScript, no UI dependencies.** Load-bearing one-way rule: `engine/` may import from `engine/` and npm packages (markdown-it, zod, yaml), but **never from `lib/`, `hooks/`, `stores/`, `components/`**. CSS class names and i18n are UI concerns — injected as parameters or handled upstream.
+Pure TypeScript with no UI dependencies. Engine code may import only from `engine/` and npm packages—never `lib/`, `hooks/`, `stores/`, or `components/`. Inject selectors; keep CSS classes and i18n in the app layer.
 
-`src/engine/index.ts` is the sole public API (`compileRule`, `validateRule`, `getBuiltinRules`, `MarkdownParser`, `DEFAULT_HOST`, types). Internal helpers (`toCssCustomProperty`, `scopeSelectors`, sanitize utils) are **not** exported — keep it that way.
+`src/engine/index.ts` is the sole public API. Do not export internal compiler, serializer, scoping, or sanitization helpers.
 
-Three subsystems:
+- **Compiler:** `RuleConfig` → tokens → `StyleNode[]` builders → CSS serializer. Add CSS categories by registering a builder in `compiler.ts`. `HostSelectors` is required; use `DEFAULT_HOST` at callers. Treat `paperContent` as one compound selector.
+- **Parser:** preprocess → markdown-it → token processing → render → HTML postprocess. Extend by registering a processor in `parser/processors/`, not by changing `MarkdownParser`.
+- **Schema/validation:** Zod defines `RuleConfig`; built-ins are YAML mapped through `schema/yaml-mapper.ts`. `validateRule()` is hand-written—compose `patternValidator`, `setValidator`, and `typeValidator` before adding bespoke validation.
+- Engine errors are i18n-free `ValidationErrorCode`/`ParseErrorCode`; the app translates them through `ERROR_CODE_TO_I18N_KEY`.
 
-- **Compiler** (`compiler/`) — `compileRule(config, host)` orchestrates a three-stage pipeline: `token-generator.ts` (`RuleConfig`→tokens) → `rule-builders/` (root, body, heading, page, print; each returns `StyleNode[]`) → `serializer.ts` (`StyleNode[]`→CSS). Add a CSS category by writing a builder and registering it in `compiler.ts`. `HostSelectors` (`compiler/types.ts`) is a **required** param — no hardcoded selectors; `DEFAULT_HOST` provides defaults. `paperContent` is a compound selector injected whole.
-- **Parser** (`parser/`) — `MarkdownParser` runs a `ParserPipeline` (default `DEFAULT_PIPELINE`): preprocessors → markdown-it parse → token processors → render → HTML postprocessors. Processors in `parser/processors/{preprocess,md-plugins,token}/`. Extend by adding a processor (interface in `parser/types.ts`) and registering it — no changes to `MarkdownParser`. `parse()` returns `{ html, tokens }`.
-- **Schema + validation** (`schema/`, `compiler/validator.ts`) — Zod schemas define `RuleConfig`. Built-in rules are `builtin-rules/*.yaml`, loaded via `?raw` and parsed through `schema/yaml-mapper.ts`. `validateRule()` is hand-written (not Zod) and uses a **factory pattern** (`patternValidator`, `setValidator`, `typeValidator`). Prefer composing a factory; write bespoke validators only where rules genuinely differ (e.g. `validateCssParagraphSpacing` accepts `''` and numeric `0`).
+### App layer
 
-### Error handling
+- `src/components/` — editor/preview, settings, and shadcn/ui primitives.
+- `src/stores/` — Zustand state; `src/hooks/` — React adapters.
+- `src/lib/` — app utilities, pagination, and export HTML generation.
+- PDF export calls Tauri `export_pdf` and requires configured Chromium.
+- Keep types in `engine/index.ts`; use pure functions and React hooks, not a `RuleEngine`, adapter, or separate `types/` layer.
 
-Two i18n-free error-code enums: `ValidationErrorCode` (`compiler/types.ts`) and `ParseErrorCode` (`parser/types.ts`). Engine returns codes; the React/i18n layer translates via `ERROR_CODE_TO_I18N_KEY`. No translated strings in engine code.
+### Tauri (`src-tauri/`)
 
-### Tauri shell (`src-tauri/`)
-
-Rust entry `src-tauri/src/lib.rs`. Custom `external-navigation` plugin: external `http(s)/mailto/tel` links open in the system browser (`tauri-plugin-opener`) and are blocked from navigating the webview; internal hosts (localhost, tauri.localhost) navigate normally. Main window starts hidden, shown on `PageLoadEvent::Finished`. Cargo package is `tauri-native` / lib `tauri_native_lib` (not "ezdoc").
-
-## Project context
-
-App layer substantially built: Zustand stores (`doc-store`, `rule-store`, `settings-store`), hooks (`use-markdown`, `use-paginator`, `use-style-injector`, `use-split-pane`, `use-rule-engine`, `use-file-system`), split-pane editor/preview UI wired in `App.tsx`. Settings panels still pending.
-
-Key design decisions: no `types/` dir (types come from `engine/index.ts`), no `RuleEngine` class (pure functions), no adapter layer (React hooks), PDF export deferred, `HostSelectors` required with no engine default.
+Rust entry is `src-tauri/src/lib.rs`; Cargo package is `tauri-native`, lib `tauri_native_lib`. The custom navigation plugin opens external `http(s)`, `mailto`, and `tel` links with the system browser while allowing internal hosts. The main window stays hidden until `PageLoadEvent::Finished`.
 
 ## Conventions
 
-- Path alias `@/` → `src/` (Vite + tsconfig).
-- shadcn/ui in `src/components/ui/`; icon library is **hugeicons** (per components.json), though lucide-react is also installed.
-- TS strict with `noUnusedLocals`/`noUnusedParameters` + `erasableSyntaxOnly` — type-only imports must use `import type`.
-- Release is tag-driven: pushing a `v*` tag triggers `.github/workflows/release.yml` (cross-platform Tauri build). No separate CI lint/test workflow.
-- `bun run release`: step 1 bumps versions + scaffolds CHANGELOG from Conventional Commits; step 2 commits and tags. **After step 1, review and simplify CHANGELOG.md** — consolidate redundant entries, drop trivial chores, rewrite bullets into user-facing prose. The raw `### Commits` list per version is the source of truth.
+- Prettier: no semicolons, double quotes, 2 spaces, 80 columns, ES5 trailing commas.
+- TypeScript is strict with `noUnusedLocals`, `noUnusedParameters`, and `erasableSyntaxOnly`; use `import type`.
+- `@/` aliases `src/`. Use hugeicons; shadcn/ui lives in `src/components/ui/`.
+- Pushing a `v*` tag triggers `.github/workflows/release.yml`; there is no separate CI workflow.
+- After release step 1, simplify `CHANGELOG.md`: consolidate entries, drop trivial chores, and preserve the raw `### Commits` list as source of truth.
