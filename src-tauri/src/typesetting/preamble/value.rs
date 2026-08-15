@@ -1,0 +1,391 @@
+//! CSS 值 → Typst 值。这一层是 v0.1 `engine/compiler/serializer` 的对位物：
+//! 那边把值写成 CSS 声明，这边把值写成 Typst 表达式字面量。
+
+use std::fmt;
+
+/// 解析上下文相对单位所需的信息。两个字段都来自 `RuleConfig`（Task 8 复用）：
+/// `root_font_size_pt` = `content.body.style.size`，
+/// `content_width_pt` = 纸宽 − 左右页边距。
+#[derive(Debug, Clone, Copy)]
+pub struct LengthContext {
+    pub root_font_size_pt: f64,
+    pub content_width_pt: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValueError {
+    Length(String),
+    Color(String),
+    Spacing(String),
+}
+
+impl fmt::Display for ValueError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Length(v) => write!(f, "unsupported CSS length: {v}"),
+            Self::Color(v) => write!(f, "unsupported CSS color: {v}"),
+            Self::Spacing(v) => write!(f, "unsupported paragraph spacing: {v}"),
+        }
+    }
+}
+
+impl std::error::Error for ValueError {}
+
+/// 把 f64 写成尽量短的 Typst 数字字面量：整数不带小数点，
+/// 非整数保留 4 位并去掉尾零。golden 测试依赖这个稳定形态。
+pub(crate) fn number_literal(value: f64) -> String {
+    if (value - value.round()).abs() < 1e-9 {
+        return format!("{}", value.round() as i64);
+    }
+    let s = format!("{value:.4}");
+    s.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// 切出数值与单位。`-16pt` → `(-16.0, "pt")`，`0` → `(0.0, "")`。
+pub(crate) fn split_number_unit(value: &str) -> Option<(f64, &str)> {
+    let trimmed = value.trim();
+    let boundary = trimmed
+        .find(|c: char| c.is_ascii_alphabetic() || c == '%')
+        .unwrap_or(trimmed.len());
+    let (number, unit) = trimmed.split_at(boundary);
+    number.trim().parse::<f64>().ok().map(|n| (n, unit))
+}
+
+pub fn css_length_to_typst(value: &str, ctx: &LengthContext) -> Result<String, ValueError> {
+    let err = || ValueError::Length(value.to_owned());
+    let (n, unit) = split_number_unit(value).ok_or_else(err)?;
+
+    let out = match unit {
+        // 无单位只接受 0；CSS 允许裸 0，Typst 需要 0pt
+        "" if n == 0.0 => "0pt".to_owned(),
+        "" => return Err(err()),
+        // Typst 原生同名单位
+        "pt" | "mm" | "cm" | "in" | "em" => format!("{}{}", number_literal(n), unit),
+        // CSS px 定义为 1/96 inch，Typst pt 为 1/72 inch
+        "px" => format!("{}pt", number_literal(n * 0.75)),
+        "rem" => format!("{}pt", number_literal(n * ctx.root_font_size_pt)),
+        "%" => format!("{}pt", number_literal(n / 100.0 * ctx.content_width_pt)),
+        _ => return Err(err()),
+    };
+    Ok(out)
+}
+
+/// 取出 `name(a, b, c)` 里的参数列表。函数名大小写不敏感。
+fn split_call<'a>(value: &'a str, name: &str) -> Option<Vec<&'a str>> {
+    let trimmed = value.trim();
+    let rest = trimmed.strip_suffix(')')?;
+    let (head, args) = rest.split_once('(')?;
+    if !head.trim().eq_ignore_ascii_case(name) {
+        return None;
+    }
+    Some(args.split(',').map(str::trim).collect())
+}
+
+fn parse_percent(value: &str) -> Option<f64> {
+    value.strip_suffix('%')?.trim().parse::<f64>().ok()
+}
+
+pub fn css_color_to_typst(value: &str) -> Result<String, ValueError> {
+    let err = || ValueError::Color(value.to_owned());
+    let trimmed = value.trim();
+
+    // 十六进制：Typst 的 rgb() 直接吃 "#rgb" / "#rrggbb" / "#rrggbbaa"
+    if let Some(hex) = trimmed.strip_prefix('#') {
+        let ok = matches!(hex.len(), 3 | 4 | 6 | 8)
+            && hex.chars().all(|c| c.is_ascii_hexdigit());
+        if !ok {
+            return Err(err());
+        }
+        return Ok(format!(r##"rgb("{trimmed}")"##));
+    }
+
+    for name in ["rgba", "rgb"] {
+        if let Some(args) = split_call(trimmed, name) {
+            if args.len() != 3 && args.len() != 4 {
+                return Err(err());
+            }
+            let mut parts = Vec::with_capacity(args.len());
+            for channel in &args[..3] {
+                // 通道可以是 0–255 或百分比
+                let literal = match parse_percent(channel) {
+                    Some(p) => format!("{}%", number_literal(p)),
+                    None => number_literal(channel.parse::<f64>().map_err(|_| err())?),
+                };
+                parts.push(literal);
+            }
+            if let Some(alpha) = args.get(3) {
+                let a = match parse_percent(alpha) {
+                    Some(p) => p / 100.0,
+                    None => alpha.parse::<f64>().map_err(|_| err())?,
+                };
+                parts.push(number_literal(a * 255.0));
+            }
+            return Ok(format!("rgb({})", parts.join(", ")));
+        }
+    }
+
+    for name in ["hsla", "hsl"] {
+        if let Some(args) = split_call(trimmed, name) {
+            if args.len() != 3 && args.len() != 4 {
+                return Err(err());
+            }
+            let hue = args[0]
+                .trim_end_matches("deg")
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| err())?;
+            let sat = parse_percent(args[1]).ok_or_else(err)?;
+            let light = parse_percent(args[2]).ok_or_else(err)?;
+            let mut parts = vec![
+                format!("{}deg", number_literal(hue)),
+                format!("{}%", number_literal(sat)),
+                format!("{}%", number_literal(light)),
+            ];
+            if let Some(alpha) = args.get(3) {
+                let a = match parse_percent(alpha) {
+                    Some(p) => p / 100.0,
+                    None => alpha.parse::<f64>().map_err(|_| err())?,
+                };
+                parts.push(format!("{}%", number_literal(a * 100.0)));
+            }
+            return Ok(format!("color.hsl({})", parts.join(", ")));
+        }
+    }
+
+    Err(err())
+}
+
+// Phase 3 待核对：color.hsl 第四参按 ratio（50%）传，与 rgb() 按 0–255 传不一致。
+// 这是照 Typst 文档写的，Task 12 的编译 smoke 里要拿一份 hsla 规则实际编译过一次确认。
+
+/// CSS 通用族关键字。Typst 没有这个概念，留在字体栈里会被当作真实
+/// 字体名去 FontBook 里找，找不到又不报错，白占一个回退位。
+//
+// CSS Fonts 4 也把 fangsong / songti / heiti / kaiti 定为通用族，但它们与真实字体名
+// （FangSong / SimSun / SimHei / KaiTi）同名，小写化后无法区分。剥掉会断了内置规则
+// gb-t-33476.yaml 的中文回退链，故一律不列入。保留字面量的代价只是 Typst 跳过一个
+// 找不到的名字，无害。
+const CSS_GENERIC_FAMILIES: &[&str] = &[
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "system-ui",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+    "math",
+    "emoji",
+];
+
+/// 拉丁字体栈 + 中文字体栈 → Typst 字体数组字面量。
+///
+/// 顺序即优先级：拉丁字体先命中 ASCII 字形，中文字体接住 CJK。
+/// 这就是 spec §8.2 说的"中西文分字体由回退列表天然实现"。
+pub fn font_stack_to_typst(latin: &str, cjk: &str) -> String {
+    let mut names: Vec<String> = Vec::new();
+    for source in [latin, cjk] {
+        for raw in source.split(',') {
+            let name = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+            if name.is_empty() {
+                continue;
+            }
+            let lowered = name.to_ascii_lowercase();
+            if CSS_GENERIC_FAMILIES.contains(&lowered.as_str()) {
+                continue;
+            }
+            if !names.iter().any(|existing| existing == name) {
+                names.push(name.to_owned());
+            }
+        }
+    }
+
+    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    // 单元素数组必须带尾逗号：Typst 里 ("A") 是括号包住的字符串
+    if quoted.len() == 1 {
+        format!("({},)", quoted[0])
+    } else {
+        format!("({})", quoted.join(", "))
+    }
+}
+
+/// `CssParagraphSpacing` → Typst 长度。
+///
+/// `Nlines` 要乘行距，而行距可能是绝对值（`28.95pt`）也可能是倍数
+/// （`1.5`，`CssLineHeightSchema` 放行裸数字）。前者算成绝对 pt，
+/// 后者只能算成 `em` —— 都不需要知道字号，交给 Typst 解析。
+pub fn paragraph_spacing_to_typst(
+    value: &str,
+    line_height: &str,
+    ctx: &LengthContext,
+) -> Result<String, ValueError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed == "0" {
+        return Ok("0pt".to_owned());
+    }
+
+    if let Some(count) = trimmed.strip_suffix("lines") {
+        let n = count
+            .trim()
+            .parse::<f64>()
+            .map_err(|_| ValueError::Spacing(value.to_owned()))?;
+        let (pitch, unit) = split_number_unit(line_height)
+            .ok_or_else(|| ValueError::Spacing(value.to_owned()))?;
+        return Ok(match unit {
+            // 倍数行距：行距本身是 pitch × 1em
+            "" => format!("{}em", number_literal(n * pitch)),
+            _ => {
+                let pitch_pt = css_length_to_typst(line_height, ctx)?;
+                let (pt, _) = split_number_unit(&pitch_pt)
+                    .ok_or_else(|| ValueError::Spacing(value.to_owned()))?;
+                format!("{}pt", number_literal(n * pt))
+            }
+        });
+    }
+
+    css_length_to_typst(trimmed, ctx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx() -> LengthContext {
+        // GB/T 9704：版心宽 = 210 - 28 - 26 = 156mm = 442.2047…pt，正文 16pt
+        LengthContext { root_font_size_pt: 16.0, content_width_pt: 442.204724409 }
+    }
+
+    #[test]
+    fn passes_through_native_units() {
+        for input in ["16pt", "37mm", "2em", "1.5cm", "8.5in"] {
+            assert_eq!(css_length_to_typst(input, &ctx()).unwrap(), input);
+        }
+    }
+
+    #[test]
+    fn bare_zero_becomes_zero_pt() {
+        assert_eq!(css_length_to_typst("0", &ctx()).unwrap(), "0pt");
+    }
+
+    #[test]
+    fn converts_px_at_three_quarters() {
+        assert_eq!(css_length_to_typst("16px", &ctx()).unwrap(), "12pt");
+    }
+
+    #[test]
+    fn resolves_rem_against_root_font_size() {
+        // rem 不能退化成 em：em 在 set text 内解析当前字号，根字号语义会丢
+        assert_eq!(css_length_to_typst("2rem", &ctx()).unwrap(), "32pt");
+    }
+
+    #[test]
+    fn resolves_percentage_against_content_width() {
+        assert_eq!(css_length_to_typst("50%", &ctx()).unwrap(), "221.1024pt");
+    }
+
+    #[test]
+    fn rejects_unknown_unit() {
+        assert!(css_length_to_typst("3vh", &ctx()).is_err());
+    }
+
+    #[test]
+    fn wraps_hex_colors_as_rgb_string() {
+        assert_eq!(css_color_to_typst("#000").unwrap(), r##"rgb("#000")"##);
+        assert_eq!(css_color_to_typst("#1a2b3c").unwrap(), r##"rgb("#1a2b3c")"##);
+        assert_eq!(css_color_to_typst("#1a2b3c80").unwrap(), r##"rgb("#1a2b3c80")"##);
+    }
+
+    #[test]
+    fn reorders_rgb_and_scales_alpha_to_255() {
+        assert_eq!(css_color_to_typst("rgb(0, 0, 0)").unwrap(), "rgb(0, 0, 0)");
+        // CSS alpha 是 0–1，Typst rgb() 第四参是 0–255
+        assert_eq!(
+            css_color_to_typst("rgba(255, 0, 0, 0.5)").unwrap(),
+            "rgb(255, 0, 0, 127.5)"
+        );
+    }
+
+    #[test]
+    fn maps_hsl_to_color_hsl() {
+        assert_eq!(
+            css_color_to_typst("hsl(210, 50%, 40%)").unwrap(),
+            "color.hsl(210deg, 50%, 40%)"
+        );
+        assert_eq!(
+            css_color_to_typst("hsla(210, 50%, 40%, 0.5)").unwrap(),
+            "color.hsl(210deg, 50%, 40%, 50%)"
+        );
+    }
+
+    #[test]
+    fn rejects_named_and_malformed_colors() {
+        // CssColorSchema 不放行颜色关键字，这里守住同一条线
+        assert!(css_color_to_typst("red").is_err());
+        assert!(css_color_to_typst("rgb(1, 2)").is_err());
+    }
+
+    #[test]
+    fn builds_font_stack_latin_first() {
+        // 拉丁在前、中文在后 —— Typst 按顺序回退，命中拉丁字形就不会落到中文字体，
+        // 这正是 text-font-scope 插件被删掉后中西文分字体的实现方式
+        assert_eq!(
+            font_stack_to_typst("Times New Roman, serif", "仿宋_GB2312, FangSong"),
+            r#"("Times New Roman", "仿宋_GB2312", "FangSong")"#
+        );
+    }
+
+    #[test]
+    fn drops_css_generic_families() {
+        // serif / sans-serif 在 Typst 无对应概念，留着会被当成真实字体名去找
+        assert_eq!(font_stack_to_typst("sans-serif", "黑体"), r#"("黑体",)"#);
+    }
+
+    #[test]
+    fn single_name_keeps_trailing_comma() {
+        // Typst 里 ("A") 是带括号的字符串而非数组，单元素必须留逗号
+        assert_eq!(font_stack_to_typst("", "楷体"), r#"("楷体",)"#);
+    }
+
+    #[test]
+    fn deduplicates_and_strips_quotes() {
+        assert_eq!(
+            font_stack_to_typst("\"Arial\", Arial", "'黑体'"),
+            r#"("Arial", "黑体")"#
+        );
+    }
+
+    #[test]
+    fn spacing_lines_use_absolute_pitch_when_line_height_has_unit() {
+        // 2lines × 28.95pt 行距
+        assert_eq!(
+            paragraph_spacing_to_typst("2lines", "28.95pt", &ctx()).unwrap(),
+            "57.9pt"
+        );
+    }
+
+    #[test]
+    fn spacing_lines_use_em_when_line_height_is_unitless() {
+        // CssLineHeightSchema 允许裸数字（倍数），此时行距本身是相对的
+        assert_eq!(
+            paragraph_spacing_to_typst("2lines", "1.5", &ctx()).unwrap(),
+            "3em"
+        );
+    }
+
+    #[test]
+    fn empty_spacing_is_zero() {
+        // CssParagraphSpacingSchema 放行空串表示"不加间距"
+        assert_eq!(paragraph_spacing_to_typst("", "28.95pt", &ctx()).unwrap(), "0pt");
+        assert_eq!(paragraph_spacing_to_typst("0", "28.95pt", &ctx()).unwrap(), "0pt");
+    }
+
+    #[test]
+    fn spacing_accepts_plain_length() {
+        assert_eq!(
+            paragraph_spacing_to_typst("12pt", "28.95pt", &ctx()).unwrap(),
+            "12pt"
+        );
+    }
+}
