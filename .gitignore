@@ -15,6 +15,9 @@ dist-ssr
 # Local design docs and plans
 docs/
 
+# Throwaway spike probes (findings live in docs/, code is disposable)
+spike/
+
 # Subagent-driven-development scratch (ledger, briefs, review packages)
 .superpowers/
 
