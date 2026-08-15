@@ -15,6 +15,9 @@ dist-ssr
 # Local design docs and plans
 docs/
 
+# Subagent-driven-development scratch (ledger, briefs, review packages)
+.superpowers/
+
 
 # chrome headless shell
 chrome-headless-shell/
