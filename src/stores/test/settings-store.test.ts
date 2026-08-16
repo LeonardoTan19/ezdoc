@@ -29,7 +29,6 @@ const LEGACY_PERSISTED = {
     previewSettings: { zoom: 120 },
     autoSave: true,
     autoSaveInterval: 30000,
-    chromiumPath: "",
   },
   version: 0,
 }

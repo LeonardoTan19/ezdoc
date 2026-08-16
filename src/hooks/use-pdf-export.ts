@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback } from "react"
 import { save } from "@tauri-apps/plugin-dialog"
 import { useTranslation } from "react-i18next"
 import { isTauri, trackedInvoke } from "@/lib/tauri"
 import { buildExportHtml } from "@/lib/export/build-export-html"
 import { pdfErrorCodeToI18nKey } from "@/lib/export/pdf-error-codes"
-import { resolvePdfPageFormatMm } from "@/engine/utils/page-metrics-utils"
 import { useRuleStore } from "@/stores/rule-store"
 import { useDocStore } from "@/stores/doc-store"
-import { useSettingsStore } from "@/stores/settings-store"
 
 interface ExportPdfResult {
   outputPath: string
@@ -20,6 +18,8 @@ interface ExportPdfResult {
  * 内,避免命中 A4Paper 中用于测量分页的隐藏 .paper-sheet(off-screen
  * measurement sheet,不在 .paper-stack 内)。页码 div 的定位由内联 style
  * 在运行时计算得出,必须保留其 outerHTML 才能在导出的 PDF 中正确显示页码。
+ *
+ * 仅浏览器模式使用(window.print());Tauri 模式走 typst 导出,不再收集 DOM。
  */
 export function collectRenderedPages(root: ParentNode): string[] {
   const sheets = Array.from(root.querySelectorAll(".paper-stack .paper-sheet"))
@@ -37,50 +37,18 @@ export function usePdfExport() {
   const getRuleCssText = useRuleStore((s) => s.getRuleCssText)
   const pageConfig = useRuleStore((s) => s.currentRule?.page)
   const title = useDocStore((s) => s.title)
-  const chromiumPath = useSettingsStore((s) => s.chromiumPath)
+  const content = useDocStore((s) => s.content)
+  const currentRule = useRuleStore((s) => s.currentRule)
   const isTauriEnv = isTauri()
 
-  // 浏览器模式用 window.print()，无需 Chromium；Tauri 下用户已指定路径即可用。
-  // 这两种情况同步可判定，只有「Tauri + 未指定路径」才需要异步探测系统 Chromium。
-  const hasConfiguredPath = chromiumPath.trim().length > 0
-  const needsDetection = isTauriEnv && !hasConfiguredPath
-  const [detectedChromium, setDetectedChromium] = useState(false)
-
-  useEffect(() => {
-    if (!needsDetection) return
-
-    let cancelled = false
-    trackedInvoke<string | null>("detect_chromium")
-      .then((result) => {
-        if (!cancelled) setDetectedChromium(result != null)
-      })
-      .catch(() => {
-        if (!cancelled) setDetectedChromium(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [needsDetection])
-
-  const isSupported = needsDetection ? detectedChromium : true
-
   const exportPdf = useCallback(async () => {
-    // Tauri 和浏览器模式共享：收集渲染页面 + 构建导出 HTML
-    const pages = collectRenderedPages(document)
-    if (pages.length === 0) {
-      window.alert(t("pdfExport.errors.unknown"))
-      return
-    }
-    const format = resolvePdfPageFormatMm(pageConfig)
-    const html = buildExportHtml({
-      pages,
-      ruleCssText: getRuleCssText(),
-      page: pageConfig,
-    })
-
     if (isTauriEnv) {
-      // Tauri 模式：保存对话框 → Chromium 后端导出
+      // Tauri 模式：typst 后端导出，与预览同一编译管线（markdown + RuleConfig），
+      // 所见即所得。页面尺寸/边距/方向由 RuleConfig 的 page 配置决定。
+      if (!currentRule || !content.trim()) {
+        window.alert(t("pdfExport.errors.unknown"))
+        return
+      }
       const defaultName = `${title || "document"}.pdf`
       const outputPath = await save({
         defaultPath: defaultName,
@@ -90,23 +58,30 @@ export function usePdfExport() {
 
       try {
         const result = await trackedInvoke<ExportPdfResult>("export_pdf", {
-          args: {
-            html,
-            outputPath,
-            chromiumPath: chromiumPath || undefined,
-            orientation: format.orientation,
-            printBackground: true,
-            paperWidthMm: format.width,
-            paperHeightMm: format.height,
-          },
+          markdown: content,
+          config: currentRule,
+          outputPath,
         })
         window.alert(t("pdfExport.success", { path: result.outputPath }))
       } catch (err) {
-        const code = typeof err === "string" ? err : String(err)
-        window.alert(t(pdfErrorCodeToI18nKey(code)))
+        // Rust 错误形如 "CODE: detail"，取 CODE 映射 i18n 文案，detail 附在后面。
+        const raw = typeof err === "string" ? err : String(err)
+        const [code, ...rest] = raw.split(": ")
+        const message = t(pdfErrorCodeToI18nKey(code))
+        window.alert(rest.length ? `${message}\n${rest.join(": ")}` : message)
       }
     } else {
       // 浏览器模式：新窗口打开导出 HTML → 浏览器打印
+      const pages = collectRenderedPages(document)
+      if (pages.length === 0) {
+        window.alert(t("pdfExport.errors.unknown"))
+        return
+      }
+      const html = buildExportHtml({
+        pages,
+        ruleCssText: getRuleCssText(),
+        page: pageConfig,
+      })
       const w = window.open("", "_blank")
       if (!w) {
         window.alert(t("fileSystem.popupBlocked"))
@@ -119,7 +94,7 @@ export function usePdfExport() {
       w.onload = () => w.print()
       w.document.close()
     }
-  }, [isTauriEnv, getRuleCssText, pageConfig, title, chromiumPath, t])
+  }, [isTauriEnv, getRuleCssText, pageConfig, title, content, currentRule, t])
 
-  return { exportPdf, isSupported }
+  return { exportPdf, isSupported: true }
 }

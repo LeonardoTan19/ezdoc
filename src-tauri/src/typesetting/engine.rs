@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::thread::JoinHandle;
-use typst::diag::Warned;
+use typst::diag::{SourceDiagnostic, Warned};
 use typst::syntax::DiagSpanKind;
 use typst_kit::fonts::FontStore;
 use typst_layout::PagedDocument;
@@ -99,12 +99,22 @@ impl TypstEngine {
         Self::new(&font_dirs, document_dir)
     }
 
-    /// 编译整份源码（已含序言 + 正文）→ manifest；逐页 SVG 进缓存。
-    pub fn compile(&mut self, source: &str) -> Result<PageManifest, EngineError> {
+    /// 编译整份源码（已含序言 + 正文）→ PagedDocument + 警告。预览（SVG 缓存）
+    /// 与 PDF 导出共用此入口；导出命令拿文档直接走 typst_pdf，不污染 SVG 缓存。
+    pub fn compile_document(
+        &mut self,
+        source: &str,
+    ) -> Result<(PagedDocument, Vec<SourceDiagnostic>), EngineError> {
         let world = self.world_mut()?;
         world.set_source(source);
         let Warned { output, warnings } = typst::compile::<PagedDocument>(world);
         let doc: PagedDocument = output.map_err(|e| EngineError::Compile(format!("{e:?}")))?;
+        Ok((doc, warnings.to_vec()))
+    }
+
+    /// 编译整份源码（已含序言 + 正文）→ manifest；逐页 SVG 进缓存。
+    pub fn compile(&mut self, source: &str) -> Result<PageManifest, EngineError> {
+        let (doc, warnings) = self.compile_document(source)?;
 
         // findings §3.1：PagedDocument::pages() 是方法；Page 持有 pub `frame` 字段。
         let width_pt = doc.pages().first().map(|p| p.frame.width().to_pt()).unwrap_or(0.0);
@@ -230,5 +240,17 @@ mod tests {
         let svg = engine.svg_for(0, &hash);
         assert!(svg.is_some());
         assert!(svg.unwrap().starts_with(b"<svg"), "SVG content");
+    }
+
+    #[test]
+    fn compile_document_exports_valid_pdf() {
+        // PDF 导出回归：与预览同一 compile_document 入口，typst_pdf 产出 %PDF- 头。
+        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let source = "#set page(width: 100mm, height: 50mm)\n正文段落\n".to_owned();
+        let (doc, _warnings) = engine.compile_document(&source).unwrap();
+        let bytes = typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
+            .expect("pdf export should succeed");
+        assert!(bytes.starts_with(b"%PDF-"), "output should be a PDF");
+        assert!(!bytes.is_empty());
     }
 }

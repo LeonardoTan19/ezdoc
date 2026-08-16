@@ -99,7 +99,6 @@ function bootstrapDraft(): SettingsDraft {
         typeof ruleAutoSave?.interval === "number"
           ? ruleAutoSave.interval
           : s.autoSaveInterval,
-      chromiumPath: s.chromiumPath,
     },
   }
 }
@@ -288,7 +287,6 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           previewSettings,
           autoSave,
           autoSaveInterval,
-          chromiumPath: draft.editor.chromiumPath,
         },
       })
       setSelectedId("basic")
@@ -336,7 +334,6 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       settings.updatePreviewSettings(draft.editor.previewSettings)
       settings.setAutoSave(draft.editor.autoSave)
       settings.setAutoSaveInterval(draft.editor.autoSaveInterval)
-      settings.setChromiumPath(draft.editor.chromiumPath)
 
       onClose()
     } catch {

@@ -26,13 +26,11 @@ interface SettingsState {
   previewSettings: PreviewSettings
   autoSave: boolean
   autoSaveInterval: number
-  chromiumPath: string
 
   updateEditorSettings: (settings: Partial<EditorSettings>) => void
   updatePreviewSettings: (settings: Partial<PreviewSettings>) => void
   setAutoSave: (enabled: boolean) => void
   setAutoSaveInterval: (interval: number) => void
-  setChromiumPath: (path: string) => void
   resetSettings: () => void
 }
 
@@ -50,7 +48,6 @@ const DEFAULT_PREVIEW: PreviewSettings = {
 
 const DEFAULT_AUTO_SAVE = true
 const DEFAULT_AUTO_SAVE_INTERVAL = 30000
-const DEFAULT_CHROMIUM_PATH = ""
 
 /**
  * Bounds for the numeric settings, matching the min/max on their form inputs.
@@ -83,7 +80,6 @@ export const useSettingsStore = create<SettingsState>()(
       previewSettings: { ...DEFAULT_PREVIEW },
       autoSave: DEFAULT_AUTO_SAVE,
       autoSaveInterval: DEFAULT_AUTO_SAVE_INTERVAL,
-      chromiumPath: DEFAULT_CHROMIUM_PATH,
 
       updateEditorSettings(settings) {
         set((s) => {
@@ -138,17 +134,12 @@ export const useSettingsStore = create<SettingsState>()(
         set({ autoSaveInterval: interval })
       },
 
-      setChromiumPath(path) {
-        set({ chromiumPath: path.trim() })
-      },
-
       resetSettings() {
         set({
           editorSettings: { ...DEFAULT_EDITOR },
           previewSettings: { ...DEFAULT_PREVIEW },
           autoSave: DEFAULT_AUTO_SAVE,
           autoSaveInterval: DEFAULT_AUTO_SAVE_INTERVAL,
-          chromiumPath: DEFAULT_CHROMIUM_PATH,
         })
       },
     }),

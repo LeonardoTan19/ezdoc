@@ -1,18 +1,12 @@
 export type PdfErrorCode =
-  | "CHROMIUM_NOT_FOUND"
-  | "CHROMIUM_LAUNCH_FAILED"
-  | "CDP_CONNECT_FAILED"
-  | "RENDER_TIMEOUT"
+  | "COMPILE_FAILED"
+  | "PDF_GENERATE_FAILED"
   | "WRITE_FAILED"
-  | "EMPTY_PDF"
 
 const CODE_TO_KEY: Record<PdfErrorCode, string> = {
-  CHROMIUM_NOT_FOUND: "pdfExport.errors.chromiumNotFound",
-  CHROMIUM_LAUNCH_FAILED: "pdfExport.errors.chromiumLaunchFailed",
-  CDP_CONNECT_FAILED: "pdfExport.errors.cdpConnectFailed",
-  RENDER_TIMEOUT: "pdfExport.errors.renderTimeout",
+  COMPILE_FAILED: "pdfExport.errors.compileFailed",
+  PDF_GENERATE_FAILED: "pdfExport.errors.pdfGenerateFailed",
   WRITE_FAILED: "pdfExport.errors.writeFailed",
-  EMPTY_PDF: "pdfExport.errors.emptyPdf",
 }
 
 export function pdfErrorCodeToI18nKey(code: string): string {

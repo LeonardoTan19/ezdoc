@@ -46,3 +46,47 @@ pub fn list_fonts(
     let mut engine = state.lock().map_err(|e| format!("engine lock: {e}"))?;
     engine.lookup_fonts(&names).map_err(|e| format!("font lookup: {e:?}"))
 }
+
+/// 导出 PDF（typst 路径）：markdown + RuleConfig → 与预览同一编译管线 →
+/// typst_pdf 字节 → 写文件。所见即所得：页面尺寸/边距/方向均由 RuleConfig 的
+/// page 配置决定，前端不再传 HTML 或纸张参数。
+///
+/// 错误字符串形如 `CODE: detail`，CODE 为 COMPILE_FAILED / PDF_GENERATE_FAILED /
+/// WRITE_FAILED，前端按前缀映射 i18n 文案并展示 detail。
+#[tauri::command]
+pub fn export_pdf(
+    state: tauri::State<Mutex<engine::TypstEngine>>,
+    markdown: String,
+    config: crate::typesetting::rule::RuleConfig,
+    output_path: String,
+) -> Result<ExportPdfResult, String> {
+    let preamble = crate::typesetting::preamble::generate_preamble(&config)
+        .map_err(|e| format!("COMPILE_FAILED: preamble {e:?}"))?;
+    let body = crate::typesetting::markdown::emit::emit(&markdown, &config.parser)
+        .map_err(|e| format!("COMPILE_FAILED: emit {e:?}"))?;
+    let source = format!("{preamble}\n{body}");
+
+    let mut engine = state
+        .lock()
+        .map_err(|e| format!("COMPILE_FAILED: engine lock {e}"))?;
+    let (doc, _warnings) = engine
+        .compile_document(&source)
+        .map_err(|e| format!("COMPILE_FAILED: {e:?}"))?;
+
+    let bytes = typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
+        .map_err(|e| format!("PDF_GENERATE_FAILED: {e:?}"))?;
+
+    std::fs::write(&output_path, &bytes).map_err(|e| format!("WRITE_FAILED: {e}"))?;
+
+    Ok(ExportPdfResult {
+        output_path,
+        bytes_written: bytes.len() as u64,
+    })
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPdfResult {
+    pub output_path: String,
+    pub bytes_written: u64,
+}

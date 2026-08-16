@@ -3,7 +3,6 @@ use tauri::webview::PageLoadEvent;
 use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_opener::OpenerExt;
 
-mod pdf;
 mod typesetting;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -56,10 +55,9 @@ pub fn run() {
         .plugin(external_navigation_plugin())
         .invoke_handler(tauri::generate_handler![
             greet,
-            pdf::detect_chromium,
-            pdf::export_pdf,
             typesetting::list_fonts,
-            typesetting::preview_compile
+            typesetting::preview_compile,
+            typesetting::export_pdf
         ]);
 
     typesetting::protocol::register_protocol(builder)

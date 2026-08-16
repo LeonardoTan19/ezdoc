@@ -12,11 +12,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useFileSystem } from "@/hooks/use-file-system"
 import { usePdfExport } from "@/hooks/use-pdf-export"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import type { CodeMirrorHandle } from "./CodeMirrorReact"
 import { FormatButtons } from "./toolbar/FormatButtons"
 import { LineWrapToggle } from "./toolbar/LineWrapToggle"
@@ -33,7 +28,7 @@ interface ToolbarProps {
 export function Toolbar({ editorRef }: ToolbarProps) {
   const { t } = useTranslation()
   const { importFile, exportMarkdown, exportHtml } = useFileSystem()
-  const { exportPdf, isSupported: pdfSupported } = usePdfExport()
+  const { exportPdf } = usePdfExport()
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const handleImport = async () => {
@@ -108,22 +103,9 @@ export function Toolbar({ editorRef }: ToolbarProps) {
           <DropdownMenuItem onSelect={() => exportHtml()}>
             {t("toolbar.exportHtml")}
           </DropdownMenuItem>
-          {pdfSupported ? (
-            <DropdownMenuItem onSelect={() => exportPdf()}>
-              {t("toolbar.exportPdf")}
-            </DropdownMenuItem>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <DropdownMenuItem disabled>
-                    {t("toolbar.exportPdf")}
-                  </DropdownMenuItem>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t("toolbar.pdfExportDisabled")}</TooltipContent>
-            </Tooltip>
-          )}
+          <DropdownMenuItem onSelect={() => exportPdf()}>
+            {t("toolbar.exportPdf")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 

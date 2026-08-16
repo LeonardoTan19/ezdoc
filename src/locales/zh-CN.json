@@ -11,7 +11,6 @@
 		"exportMarkdown": "导出 Markdown",
 		"exportHtml": "导出 HTML",
 		"exportPdf": "导出 PDF",
-		"pdfExportDisabled": "Chromium 浏览器不可用，请在设置中配置正确的浏览器路径",
 		"statsAria": "文档统计",
 		"wordCount": "字数 {{count}}",
 		"charCount": "字符 {{count}}",
@@ -47,12 +46,9 @@
 	"pdfExport": {
 		"success": "已导出 PDF 到 {{path}}",
 		"errors": {
-			"chromiumNotFound": "未找到 Chromium 浏览器。请安装 Chrome/Chromium/Edge,或在设置中指定其路径。Linux 可用包管理器安装(如 apt install chromium、dnf install chromium、pacman -S chromium)。",
-			"chromiumLaunchFailed": "无法启动 Chromium。请检查指定的浏览器路径是否有效、是否有执行权限。",
-			"cdpConnectFailed": "无法连接到 Chromium 调试端口,导出失败。",
-			"renderTimeout": "渲染超时,文档可能过大。请重试或减小文档。",
+			"compileFailed": "文档排版失败，请检查内容或规则配置。",
+			"pdfGenerateFailed": "PDF 生成失败，请重试。",
 			"writeFailed": "无法写入目标文件,请检查路径与磁盘权限。",
-			"emptyPdf": "生成的 PDF 为空,导出失败。",
 			"unknown": "PDF 导出失败,请重试。"
 		}
 	},
@@ -87,10 +83,7 @@
 		"resetField": "恢复为标准默认值",
 		"importRule": "导入规则",
 		"exportRule": "导出规则",
-		"importFailed": "导入失败，请检查文件格式",
-		"pdfGroup": "PDF 导出",
-		"chromiumPath": "Chromium 浏览器路径",
-		"chromiumPathPlaceholder": "留空则自动检测"
+		"importFailed": "导入失败，请检查文件格式"
 	},
 	"codemirror": {
 		"editorAria": "公文 Markdown 编辑器"

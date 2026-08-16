@@ -11,7 +11,6 @@
 		"exportMarkdown": "Export Markdown",
 		"exportHtml": "Export HTML",
 		"exportPdf": "Export PDF",
-		"pdfExportDisabled": "Chromium browser not available. Please configure the correct path in Settings.",
 		"statsAria": "Document stats",
 		"wordCount": "Words {{count}}",
 		"charCount": "Characters {{count}}",
@@ -47,12 +46,9 @@
 	"pdfExport": {
 		"success": "Exported PDF to {{path}}",
 		"errors": {
-			"chromiumNotFound": "No Chromium browser found. Install Chrome/Chromium/Edge, or set its path in Settings. On Linux use your package manager (e.g. apt install chromium, dnf install chromium, pacman -S chromium).",
-			"chromiumLaunchFailed": "Failed to launch Chromium. Check that the browser path is valid and executable.",
-			"cdpConnectFailed": "Could not connect to the Chromium debugging port; export failed.",
-			"renderTimeout": "Rendering timed out; the document may be too large. Retry or reduce its size.",
+			"compileFailed": "Document layout failed. Check the content or rule configuration.",
+			"pdfGenerateFailed": "PDF generation failed. Please try again.",
 			"writeFailed": "Could not write the output file. Check the path and disk permissions.",
-			"emptyPdf": "The generated PDF was empty; export failed.",
 			"unknown": "PDF export failed. Please try again."
 		}
 	},
@@ -87,10 +83,7 @@
 		"resetField": "Reset to the standard default",
 		"importRule": "Import Rule",
 		"exportRule": "Export Rule",
-		"importFailed": "Import failed, check file format",
-		"pdfGroup": "PDF Export",
-		"chromiumPath": "Chromium browser path",
-		"chromiumPathPlaceholder": "Leave empty for auto-detection"
+		"importFailed": "Import failed, check file format"
 	},
 	"codemirror": {
 		"editorAria": "Official document Markdown editor"
