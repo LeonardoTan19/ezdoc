@@ -169,8 +169,11 @@ fn render_foreground(
     // body 已是 content 序列（`[…] + [#ezdoc-num-page(…)] + […]`），故用
     // text(…)(body) 的调用形式直接把它作为参数传进去，不再套一层 content 块。
     let body = render_template(&pagination.format, style)?;
+    // content 块里 `text(…)` 会被当字面文本解析（markup 没有隐式调用），`#text(…)`
+    // 才是真正的函数调用；否则字体名里的 `_`（如 `仿宋_GB2312`）会被当作强调标记，
+    // 解析成 "unclosed delimiter"（typst-syntax 0.15 实测）。
     let styled = format!(
-        "text(font: {}, size: {}, fill: {})[#({body})]",
+        "#text(font: {}, size: {}, fill: {})[#({body})]",
         font_stack_to_typst(
             &pagination.style.fonts.latin_family,
             &pagination.style.fonts.cjk_family
@@ -275,6 +278,17 @@ mod tests {
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
         // 奇偶只能在 context 里判，故必须出现 calc.odd(here().page())
         assert!(out.contains("calc.odd(here().page())"), "{out}");
+    }
+
+    #[test]
+    fn foreground_uses_hash_text_call() {
+        // content 块里 `text(…)` 会被当字面文本解析（markup 没有隐式调用），
+        // 且字体名 `仿宋_GB2312` 的 `_` 会被当作强调标记导致 "unclosed delimiter"。
+        // 必须发 `#text(…)` 显式调用。回归：ezdoc#4 真实编译失败。
+        let rule = gb_rule();
+        let pagination = rule.pagination.expect("fixture has pagination");
+        let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
+        assert!(out.contains("[#text(font:"), "foreground must be an explicit call: {out}");
     }
 
     #[test]
