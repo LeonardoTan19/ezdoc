@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-08-16
+
+### Fixed
+
+- **typesetting:** serve page SVGs on Windows via official convertFileSrc (b3aa592)
+
+### Commits
+
+- b3aa592 fix(typesetting): serve page SVGs on Windows via official convertFileSrc
+
 ## [0.2.0] - 2026-08-16
 
 ### Added
@@ -218,7 +228,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.3...v0.1.4
