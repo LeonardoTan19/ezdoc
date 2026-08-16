@@ -8,7 +8,6 @@ pub mod protocol;
 pub mod rule;
 pub mod world;
 
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 /// 预览编译（spec §4）：markdown + RuleConfig → Typst 排版 → PageManifest + 逐页
@@ -36,8 +35,14 @@ pub fn preview_compile(
 }
 
 /// 检查规则声明的字体名在本机字体目录 + 系统字体里找得到没。
+///
+/// 走常驻 `TypstEngine` 的 FontStore，不再自己扫。字体目录由引擎构造时确定
+/// （lib.rs），所以这里不再收 `font_dirs` —— 每次调用重扫一遍要 ~27s。
 #[tauri::command]
-pub fn list_fonts(font_dirs: Vec<String>, names: Vec<String>) -> Vec<fonts::FontLookup> {
-    let dirs = font_dirs.iter().map(PathBuf::from).collect::<Vec<_>>();
-    fonts::list_fonts(&dirs, &names)
+pub fn list_fonts(
+    state: tauri::State<Mutex<engine::TypstEngine>>,
+    names: Vec<String>,
+) -> Result<Vec<fonts::FontLookup>, String> {
+    let mut engine = state.lock().map_err(|e| format!("engine lock: {e}"))?;
+    engine.lookup_fonts(&names).map_err(|e| format!("font lookup: {e:?}"))
 }

@@ -5,8 +5,10 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::thread::JoinHandle;
 use typst::diag::Warned;
 use typst::syntax::DiagSpanKind;
+use typst_kit::fonts::FontStore;
 use typst_layout::PagedDocument;
 
 use super::fonts;
@@ -36,19 +38,60 @@ pub enum EngineError {
     Compile(String),
     Preamble(super::preamble::page::PreambleError),
     Emit(super::markdown::emit::EmitError),
+    /// 后台字体扫描线程 panic 了。
+    FontScan,
 }
 
 pub struct TypstEngine {
-    world: EzdocWorld,
+    /// 首次编译时才建。建它需要 FontStore，而全量字体扫描实测 ~27s（debug，
+    /// 706 family / ~1160 face —— typst-kit 对每个 face 都 `with_face_data`
+    /// 读全字节 + 解析，最后 `collect()`，没有任何懒惰）。所以扫描挪到后台线程。
+    world: Option<EzdocWorld>,
+    /// 后台扫描句柄，首次编译前 join。
+    pending_fonts: Option<JoinHandle<FontStore>>,
+    font_dirs: Vec<PathBuf>,
+    document_dir: PathBuf,
     revision: u64,
     svg_cache: HashMap<(usize, String), Vec<u8>>,
 }
 
 impl TypstEngine {
+    /// 立即返回：字体扫描交给后台线程，不占启动路径。
+    ///
+    /// 此前这里同步扫描，而 `TypstEngine::new` 挂在 `tauri::Builder` 链上、早于
+    /// 事件循环启动 —— 窗口在扫完前根本不创建，表现为「启动极慢」。
     pub fn new(font_dirs: &[PathBuf], document_dir: PathBuf) -> Self {
-        let font_store = fonts::load_font_store(font_dirs);
-        let world = EzdocWorld::new("", font_store, document_dir);
-        Self { world, revision: 0, svg_cache: HashMap::new() }
+        let dirs = font_dirs.to_vec();
+        let scan_dirs = dirs.clone();
+        let pending_fonts = Some(std::thread::spawn(move || fonts::load_font_store(&scan_dirs)));
+        Self {
+            world: None,
+            pending_fonts,
+            font_dirs: dirs,
+            document_dir,
+            revision: 0,
+            svg_cache: HashMap::new(),
+        }
+    }
+
+    /// 取 world，必要时先 join 后台字体扫描。
+    fn world_mut(&mut self) -> Result<&mut EzdocWorld, EngineError> {
+        if self.world.is_none() {
+            let store = match self.pending_fonts.take() {
+                Some(handle) => handle.join().map_err(|_| EngineError::FontScan)?,
+                // 句柄已取走却没建成 world：上一次 join panic 过，就地重扫。
+                None => fonts::load_font_store(&self.font_dirs),
+            };
+            self.world = Some(EzdocWorld::new("", store, self.document_dir.clone()));
+        }
+        Ok(self.world.as_mut().expect("world initialised just above"))
+    }
+
+    /// 规则声明的字体名在本机找不找得到。复用常驻 FontStore —— 曾经每次调用都
+    /// 全量重扫一遍（~27s/次）。
+    pub fn lookup_fonts(&mut self, names: &[String]) -> Result<Vec<fonts::FontLookup>, EngineError> {
+        let world = self.world_mut()?;
+        Ok(fonts::lookup_in_book(&world.book, names))
     }
 
     #[cfg(test)]
@@ -58,8 +101,9 @@ impl TypstEngine {
 
     /// 编译整份源码（已含序言 + 正文）→ manifest；逐页 SVG 进缓存。
     pub fn compile(&mut self, source: &str) -> Result<PageManifest, EngineError> {
-        self.world.set_source(source);
-        let Warned { output, warnings } = typst::compile::<PagedDocument>(&self.world);
+        let world = self.world_mut()?;
+        world.set_source(source);
+        let Warned { output, warnings } = typst::compile::<PagedDocument>(world);
         let doc: PagedDocument = output.map_err(|e| EngineError::Compile(format!("{e:?}")))?;
 
         // findings §3.1：PagedDocument::pages() 是方法；Page 持有 pub `frame` 字段。
@@ -143,6 +187,38 @@ mod tests {
         assert!(manifest.page_count >= 1, "at least one page");
         assert_eq!(manifest.revision, 1);
         assert_eq!(manifest.page_hashes.len() as usize, manifest.page_count as usize);
+    }
+
+    #[test]
+    fn new_does_not_block_on_font_scanning() {
+        // 问题 2：系统字体全量扫描实测 ~27s（debug，706 family / ~1160 face，
+        // typst-kit 对每个 face 都 with_face_data 读全字节 + 解析）。它此前跑在
+        // tauri::Builder 链上、早于事件循环启动，窗口在扫完前根本不创建。
+        // 构造必须立即返回，扫描挪到后台线程。
+        let t0 = std::time::Instant::now();
+        let _engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let elapsed = t0.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "构造必须立即返回，实测 {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn compile_succeeds_for_every_heading_level() {
+        // 回归：`show heading` 是惰性求值，正文不含标题时坏规则不触发。
+        // compile_produces_pages 的正文没有标题，所以 `block(align:)`
+        // 这类非法参数一直溜过测试 —— 每一级标题都必须真的编译一次。
+        let config = gb_rule();
+        let preamble = generate_preamble(&config).unwrap();
+        let body = "# 一级\n\n## 二级\n\n### 三级\n\n#### 四级\n\n正文\n";
+        let emitted = crate::typesetting::markdown::emit::emit(&body, &config.parser).unwrap();
+        let source = format!("{preamble}\n{emitted}");
+        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let manifest = engine
+            .compile(&source)
+            .unwrap_or_else(|e| panic!("headings must compile: {e:?}"));
+        assert!(manifest.page_count >= 1);
     }
 
     #[test]

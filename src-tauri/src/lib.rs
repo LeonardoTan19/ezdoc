@@ -67,6 +67,9 @@ pub fn run() {
         // manage 的是 Mutex。preview_compile command 与 ezdoc-page:// handler 同锁。
         // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂无文档上下文
         // → 取进程当前目录，作为占位（world::file 只放行该目录内的资源）。
+        //
+        // `new` 立即返回：系统字体扫描（实测 ~27s debug）在后台线程跑。这里同步
+        // 扫描会把窗口创建一起堵住 —— 整条 Builder 链都在事件循环之前。
         .manage(Mutex::new(typesetting::engine::TypstEngine::new(
             &[],
             std::env::current_dir().unwrap_or_default(),
