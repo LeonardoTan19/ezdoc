@@ -1,4 +1,5 @@
 pub mod fonts;
+pub mod markdown;
 pub mod preamble;
 pub mod rule;
 
