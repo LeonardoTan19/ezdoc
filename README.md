@@ -19,7 +19,7 @@ Markdown 排版预览编辑器 — 用 Markdown 写作，选择中文排版标�
 | 编辑器 | CodeMirror 6 |
 | 状态管理 | Zustand |
 | 国际化 | i18next + react-i18next |
-| 排版引擎 | 纯 TypeScript（无 UI 依赖） |
+| 排版引擎 | Rust [typst](https://typst.app) 0.15（crate 内嵌）+ TypeScript 规则层 |
 
 ## 快速开始
 
@@ -53,6 +53,9 @@ bunx vitest run                           # 运行全部测试
 bunx vitest                               # 监听模式
 bunx vitest run src/engine/compiler/test  # 单个目录
 bunx vitest run -t "test name"            # 按名称过滤
+
+# Rust 测试（在 src-tauri/ 下执行）
+cargo test -p tauri-native                # 含渲染几何回归（真编译 + 量墨迹位置）
 ```
 
 ## 架构概览
@@ -61,40 +64,47 @@ bunx vitest run -t "test name"            # 按名称过滤
 ┌─────────────────────────────────────────────┐
 │  Tauri Shell (src-tauri/)                    │
 │  Rust · 窗口管理 · 外部链接拦截              │
+│  ┌─────────────────────────────────────────┐ │
+│  │  Typesetting · Typst 渲染（Rust）       │ │
+│  │  序言生成 · comrak 解析 · typst 编译    │ │
+│  │  逐页 SVG 缓存 · ezdoc-page:// 协议     │ │
+│  └─────────────────────────────────────────┘ │
 ├─────────────────────────────────────────────┤
 │  React App (src/)                            │
-│  ┌───────────┐  ┌──────────┐  ┌──────────┐ │
-│  │  Editor   │  │ Preview  │  │ Settings │ │
-│  │ CodeMirror│  │ A4 Paper │  │  Panels  │ │
-│  └───────────┘  └──────────┘  └──────────┘ │
-│        │              │              │        │
-│  ┌─────┴──────────────┴──────────────┴─────┐ │
-│  │  Hooks · Stores (Zustand) · i18n       │ │
-│  └─────────────────┬───────────────────────┘ │
-├────────────────────┼─────────────────────────┤
-│  Engine (src/engine/)  ·  纯 TS · 无 UI 依赖 │
-│  ┌──────────┐  ┌──────────┐  ┌────────────┐ │
-│  │ Compiler │  │  Parser  │  │ Schema/     │ │
-│  │ Rule→CSS │  │  MD→HTML │  │ Validation  │ │
-│  └──────────┘  └──────────┘  └────────────┘ │
+│  Editor (CodeMirror) · A4 Preview · Settings │
+│  use-preview-pipeline: → preview_compile IPC │
+│  Hooks · Stores (Zustand) · i18n             │
+├─────────────────────────────────────────────┤
+│  Engine (src/engine/)  ·  纯 TS · 规则真相源 │
+│  Zod Schema · Validation · 内置规则 YAML     │
+│  CSS 编译（旧路径，移除中）                  │
 └─────────────────────────────────────────────┘
 ```
 
-### 排版引擎 (`src/engine/`)
+预览渲染走 **Typst**：TS 把 markdown 原文与规则配置经 `preview_compile` IPC 交给 Rust，
+编译出 `PageManifest`（revision / pageCount / pageHashes / diagnostics）；SVG 字节走
+`ezdoc-page://N?v=hash` 自定义协议回传（不进 IPC），URL 带 hash，webview 按 URL 缓存，
+改动只在末页时前 N−1 页零字节重取。
 
-引擎是纯 TypeScript 实现，不依赖任何 UI 层代码。公共 API 从 `src/engine/index.ts` 导出：
+### 排版引擎
 
-- **`compileRule(config, host)`** — 将排版规则编译为 CSS
-- **`validateRule(config)`** — 校验规则配置
+**规则层 (`src/engine/`)** — 纯 TypeScript，无 UI 依赖，公共 API 从 `src/engine/index.ts` 导出：
+
+- **`validateRule(config)`** — 校验规则配置（Zod + 手写校验）
 - **`getBuiltinRules()`** — 获取内置排版规则
-- **`MarkdownParser`** — Markdown 解析器（五阶段流水线）
+- **`compileRule(config, host)`** — 编译为 CSS（v0.1 遗留，仅设置页实时样式与导出 HTML 使用）
 - **`DEFAULT_HOST`** — 默认 DOM 选择器集合
 
-三个子系统：
+它是 `RuleConfig` 的**真相源**：Rust 侧 `rule.rs` 是手写的 serde 镜像（不做 codegen），
+parity 测试保证两侧一致。
 
-- **Compiler** — 三阶段流水线：生成 CSS 自定义属性 Token → 构建样式规则 → 序列化为 CSS 文本
-- **Parser** — 五阶段流水线：预处理 → markdown-it 解析 → Token 处理 → 渲染 → HTML 后处理
-- **Schema & Validation** — Zod 定义 `RuleConfig` 结构，手写校验使用工厂模式
+**渲染层 (`src-tauri/src/typesetting/`)** — 预览不再走 CSS：
+
+- **`preamble/`** — 规则 → Typst 序言（页面/页码、编号、text/par/heading 规则、CSS 值转换）
+- **`markdown/`** — `:::` 容器预扫描 + comrak 解析 → Typst 源码（转义、长串软化）
+- **`engine.rs` / `protocol.rs`** — 常驻编译：typst → PagedDocument → 逐页 SVG 缓存，
+  `ezdoc-page://N?v=hash` 协议回传
+- **`geometry_test.rs`** — 渲染级回归测试：真编译后量墨迹几何（行距、缩进、段距）
 
 ### 内置排版规则
 
@@ -110,6 +120,8 @@ bunx vitest run -t "test name"            # 按名称过滤
 - 外部链接（http/https/mailto/tel）通过 `tauri-plugin-opener` 在系统浏览器打开
 - 主窗口在页面加载完成后显示
 - Cargo 包名 `tauri-native`，lib 名 `tauri_native_lib`
+- `preview_compile` / `list_fonts` 命令在 `typesetting/mod.rs`；PDF 导出暂仍走
+  headless Chromium（`src-tauri/src/pdf/`），切 Typst 在迁移收尾中
 
 ## 项目约定
 
@@ -117,13 +129,17 @@ bunx vitest run -t "test name"            # 按名称过滤
 - shadcn/ui 组件放在 `src/components/ui/`，图标库为 **hugeicons**
 - TypeScript strict 模式，类型导入必须使用 `import type`
 - Prettier：无分号、双引号、2 空格缩进、80 列宽、ES5 尾逗号
-- 测试文件与源码同目录，放在 `test/` 子目录下
+- 测试文件与源码同目录，放在 `test/` 子目录下（Rust 用 `#[cfg(test)]`）
 - 发布流程：推送 `v*` tag 触发 GitHub Actions 跨平台构建
 - 引擎层禁止导入 `lib/`、`hooks/`、`stores/`、`components/`
 
 ## 项目背景
 
-本项目是一个 Markdown 转版式文档的编辑器：编写 Markdown，选择排版规则（如 GB/T 9704），引擎将规则编译为 CSS 并把 Markdown 解析为 HTML，用于 A4 预览。排版引擎与应用层（编辑器、预览、状态管理）已基本完成。
+本项目是一个 Markdown 转版式文档的编辑器：编写 Markdown，选择排版规则（如
+GB/T 9704），Rust 侧用 comrak 解析 Markdown、按规则生成 Typst 序言，交给内嵌的
+typst crate 排版成逐页 SVG 实时预览。排版规则以 TS 侧 Zod schema 为真相源，
+经 serde 镜像与 parity 测试进入 Rust。排版引擎（规则层 + 渲染层）与应用层
+（编辑器、预览、状态管理）已基本完成。
 
 ## 许可证
 

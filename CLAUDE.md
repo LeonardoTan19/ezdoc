@@ -18,47 +18,59 @@ bunx vitest run
 bunx vitest run <path>     # single test file
 bunx vitest run -t "name"  # test name filter
 
+# Rust tests (from src-tauri/; geometry_test.rs compiles real Typst docs, ~40s)
+cargo test -p tauri-native
+cargo test -p tauri-native <name>          # add -- --nocapture to print
+
 cargo check --manifest-path src-tauri/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo fmt --check                          # bare rustfmt not authoritative (edition mismatch); avoid NEW drift
 
 bun bench/engine-bench.ts [--group parser|compiler|utils|end-to-end] [--no-log]
 bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
 bun run release commit                     # build + tests, commit, tag
 ```
 
-Tests live beside code in `test/` directories. Vitest uses jsdom and globals.
-
 ## Architecture
 
-ezdoc compiles Markdown and typography rules into a paginated styled-document preview.
+Preview rendering is **Typst inside Rust**: TS owns the editor and rule config; everything after raw Markdown is Rust.
 
-### Engine (`src/engine/`)
+```
+markdown → preview_compile IPC ({ markdown, config })
+         → Rust: preamble::generate_preamble(config)
+                 + markdown::{prescan, emit} (comrak → Typst source)
+                 + TypstEngine::compile (typst → PagedDocument → per-page SVG cache)
+         → PageManifest → A4 preview <img src="ezdoc-page://N?v=hash"> (protocol reads cache)
+```
 
-Pure TypeScript with no UI dependencies. Engine code may import only from `engine/` and npm packages—never `lib/`, `hooks/`, `stores/`, or `components/`. Inject selectors; keep CSS classes and i18n in the app layer.
+### Rules layer (`src/engine/`)
 
-`src/engine/index.ts` is the sole public API. Do not export internal compiler, serializer, scoping, or sanitization helpers.
+Pure TS, no UI deps; `src/engine/index.ts` is the sole public API. Single source of truth for `RuleConfig` (Zod + validation + built-in YAML). `compileRule` (CSS) and `MarkdownParser` are v0.1 legacy, pending removal.
 
-- **Compiler:** `RuleConfig` → tokens → `StyleNode[]` builders → CSS serializer. Add CSS categories by registering a builder in `compiler.ts`. `HostSelectors` is required; use `DEFAULT_HOST` at callers. Treat `paperContent` as one compound selector.
-- **Parser:** preprocess → markdown-it → token processing → render → HTML postprocess. Extend by registering a processor in `parser/processors/`, not by changing `MarkdownParser`.
-- **Schema/validation:** Zod defines `RuleConfig`; built-ins are YAML mapped through `schema/yaml-mapper.ts`. `validateRule()` is hand-written—compose `patternValidator`, `setValidator`, and `typeValidator` before adding bespoke validation.
-- Engine errors are i18n-free `ValidationErrorCode`/`ParseErrorCode`; the app translates them through `ERROR_CODE_TO_I18N_KEY`.
+- Zod defines `RuleConfig`; built-ins YAML via `schema/yaml-mapper.ts`; `validateRule()` is hand-written (compose `patternValidator`, `setValidator`, `typeValidator`).
+- `rule.rs` is a hand-written serde mirror (no codegen); parity test keeps fixture `src/engine/schema/test/rule-config-full.json` and the Rust structs in sync — change both sides together.
+- Engine errors are i18n-free `ValidationErrorCode`/`ParseErrorCode`; app translates via `ERROR_CODE_TO_I18N_KEY`.
 
-### App layer
+### Typesetting (`src-tauri/src/typesetting/`)
 
-- `src/components/` — editor/preview, settings, and shadcn/ui primitives.
-- `src/stores/` — Zustand state; `src/hooks/` — React adapters.
-- `src/lib/` — app utilities, pagination, and export HTML generation.
-- PDF export calls Tauri `export_pdf` and requires configured Chromium.
-- Keep types in `engine/index.ts`; use pure functions and React hooks, not a `RuleEngine`, adapter, or separate `types/` layer.
+- `preamble/` — `RuleConfig` → Typst preamble (`content.rs` text/par/heading rules; `page.rs` page/pagination; `numbering.rs` shared heading+page numbering; `value.rs` CSS → Typst values).
+- `markdown/` — `prescan.rs` cuts `:::` containers + `disabledSyntax`; `emit.rs` comrak AST → Typst source with escaping.
+- `world.rs` / `engine.rs` — resident `TypstEngine` (managed `Mutex`), background font scan (~27s sync), compile → `PagedDocument`, per-page SVG cache.
+- `protocol.rs` — `ezdoc-page://N?v=hash` serves cached SVG bytes (no IPC); page number is the URI host.
+- `geometry_test.rs` — render-level regression: compile real docs, walk `Frame` items, assert ink geometry; extend for typesetting changes rather than only string-asserting the preamble.
 
-### Tauri (`src-tauri/`)
+`preview_compile` / `list_fonts` live in `typesetting/mod.rs`; `export_pdf` in `src-tauri/src/pdf/` (still headless Chromium; Typst switch pending).
+### App layer & Tauri
 
-Rust entry is `src-tauri/src/lib.rs`; Cargo package is `tauri-native`, lib `tauri_native_lib`. The custom navigation plugin opens external `http(s)`, `mailto`, and `tel` links with the system browser while allowing internal hosts. The main window stays hidden until `PageLoadEvent::Finished`.
+- `A4Paper.tsx` renders `<img src="ezdoc-page://N?v=hash">`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale). `use-markdown.ts` / `use-paginator.ts` are legacy leftovers.
+- `src/stores/` Zustand; `src/lib/` app utilities + export HTML; PDF export calls Tauri `export_pdf` (needs Chromium).
+- Cargo package `tauri-native`, lib `tauri_native_lib`; navigation plugin opens external `http(s)/mailto/tel` in the system browser; window hidden until `PageLoadEvent::Finished`.
 
 ## Conventions
 
 - Prettier: no semicolons, double quotes, 2 spaces, 80 columns, ES5 trailing commas.
-- TypeScript is strict with `noUnusedLocals`, `noUnusedParameters`, and `erasableSyntaxOnly`; use `import type`.
+- TypeScript strict with `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`; use `import type`.
 - `@/` aliases `src/`. Use hugeicons; shadcn/ui lives in `src/components/ui/`.
-- Pushing a `v*` tag triggers `.github/workflows/release.yml`; there is no separate CI workflow.
-- After release step 1, simplify `CHANGELOG.md`: consolidate entries, drop trivial chores, and preserve the raw `### Commits` list as source of truth.
+- Rust typesetting comments are Chinese; commits use a `typesetting` scope (`fix(typesetting): …`, `feat(typesetting): …`).
+- `cargo fmt --check` has widespread pre-existing drift — only avoid adding NEW drift.
+- Pushing a `v*` tag triggers `.github/workflows/release.yml`; no separate CI workflow.
+- After release step 1, simplify `CHANGELOG.md`; preserve the raw `### Commits` list.
