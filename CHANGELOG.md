@@ -4,6 +4,63 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-16
+
+### Added
+
+- **typesetting:** 预览迁移到 Rust + Typst —— comrak 解析 Markdown → 按规则生成 Typst 序言 → typst 编译为 `PagedDocument`，逐页 SVG 经 `ezdoc-page://N?v=hash` 协议回传（含 RuleConfig serde 镜像、编号/页码/标题规则渲染、CSS 值映射）
+- **editor/settings/page:** 标题按钮并入规则驱动的内容级菜单；编辑器字体可配置；页面尺寸统一为显式宽高
+
+### Changed
+
+- **typesetting:** 系统字体扫描移出启动路径（后台线程，首屏不再被 ~27s 扫描拖慢）
+- **docs:** README 与 CLAUDE 更新为 Typst 渲染管线
+- **locales:** 删除 201 个未使用的 i18n 键
+
+### Fixed
+
+- **typesetting:** 首行缩进覆盖每段（含标题后首段）；段落/标题衔接行距统一为行距；标题前段距在页面顶部保留；`ezdoc-page` 页码从 URI host 解析；标题分发、行高单位、长串换行、local-style 语法等
+- **deps/ci:** Tauri 插件版本与 Rust crate 对齐；并行矩阵不再产生重复草稿发布
+
+### Commits
+
+- 70a8a04 docs: update README and CLAUDE for the Typst pipeline
+- 33542d6 fix(typesetting): keep heading before-spacing at page tops
+- 0e4d8ca fix(typesetting): make paragraph and heading boundaries flow at line pitch
+- 871d6a1 fix(typesetting): apply first-line indent to every paragraph and heading
+- 5c334ce fix(typesetting): parse page number from ezdoc-page URI host
+- 3696467 fix(deps): align Tauri plugin versions with their Rust crates
+- a4e0704 perf(typesetting): move system font scanning off the startup path
+- f40bcfe fix(typesetting): correct heading dispatch, line-height units and long-run wrapping
+- 02f569e feat(typesetting): render preview via ezdoc-page protocol with per-page cache
+- 0d37598 feat(typesetting): compile documents with real typst World and per-page SVG cache
+- 504bbf4 feat(typesetting): emit typst source from comrak AST with escaping
+- cf9e8a6 fix(typesetting): skip unresolvable local-style rules
+- ac5526b fix(typesetting): parse v0.1 local-style descriptor syntax
+- 97bfb9e feat(typesetting): prescan fenced containers and disabled syntax
+- b4cbb65 feat(typesetting): load fonts from configured dirs with system fallback
+- 9c2c0a2 fix(typesetting): resolve content-add-str, orientation, align, and backtick escapes
+- 098457e feat(typesetting): render numbering tables and reference formats per style
+- 502c317 fix(typesetting): reject heading level 0 in extra iteration
+- b0439ad feat(typesetting): render content and heading rules with heading-numbering
+- 78854a1 test(typesetting): cover mismatched-unit dy fallback; rename fold_dy to fold_same_unit
+- 8f79ee1 feat(typesetting): render page rule with whitelisted page-number expressions
+- e3b3bc2 feat(typesetting): map CSS lengths, colors, font stacks, and line-spacing to Typst values
+- 25307e7 feat(typesetting): add RuleConfig serde mirror with parity round-trip test
+- 60f257b test(schema): assert zod paths and full fixture stay in sync
+- eb5a527 test(schema): add rule-config parity fixtures and generator
+- 44dccab chore: ignore spike/ probe scratch dir
+- 370022a chore: ignore subagent-driven-development scratch dir
+- 9d40d52 chore: refresh project agent configuration
+- 691c48e feat(editor): merge heading buttons into rule-driven content-level menu
+- df278af refactor(locales): drop 201 unused i18n keys
+- 2413b73 chore: drop gov-draft branding from docs, locales, and export comment
+- e3944c5 feat(page): unify page size config to explicit dimensions
+- 43ec6e8 chore(deps): bump tauri api/cli to ^2.11
+- e721728 feat(settings): make the editor font family configurable
+- 6b4dbdf style: apply prettier config across the codebase
+- 8f879b0 fix(ci): prevent duplicate draft releases from parallel matrix
+
 ## [0.1.5] - 2026-08-04
 
 ### Changed
@@ -161,7 +218,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.2...v0.1.3
