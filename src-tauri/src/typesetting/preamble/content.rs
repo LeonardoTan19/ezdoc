@@ -134,7 +134,11 @@ fn heading_targets(content: &ContentConfig) -> Vec<(u32, &ContentItemConfig)> {
         (4, &content.h4),
     ];
     for (key, item) in &content.extra {
-        if let Some(level) = key.strip_prefix('h').and_then(|n| n.parse::<u32>().ok()) {
+        if let Some(level) = key
+            .strip_prefix('h')
+            .and_then(|n| n.parse::<u32>().ok())
+            .filter(|l| *l >= 1)
+        {
             targets.push((level, item));
         }
     }
@@ -305,6 +309,19 @@ mod tests {
         assert!(!out.contains("level: 0"), "{out}");
         assert!(!out.contains("note"), "{out}");
         // h5 仍要正常出
+        assert!(out.contains("heading.where(level: 5)"), "{out}");
+    }
+
+    #[test]
+    fn h0_heading_key_is_skipped() {
+        // v0.1 resolveHeadingTargets 拒绝 headingIndex < 1：h0 不能产出 level: 0
+        let mut rule = gb_rule();
+        let h0 = rule.content.h1.clone();
+        rule.content.extra.insert("h0".to_owned(), h0);
+        let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
+        assert!(!out.contains("heading.where(level: 0)"), "{out}");
+        // h1–h4 与 extra 的 h5 不受影响
+        assert!(out.contains("heading.where(level: 1)"), "{out}");
         assert!(out.contains("heading.where(level: 5)"), "{out}");
     }
 
