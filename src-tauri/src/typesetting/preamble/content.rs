@@ -160,6 +160,12 @@ fn par_args(
     Ok(args)
 }
 
+/// `before`/`after` 的原始配置值是否为零（""、`0`、`0lines`、`0pt` 等）。
+fn spacing_is_zero(value: &str) -> bool {
+    let t = value.trim();
+    t.is_empty() || split_number_unit(t).map(|(n, _)| n == 0.0).unwrap_or(false)
+}
+
 /// 段前后间距 → `block(above:, below:)`。标题是 block，段距由 above/below 承担；
 /// 正文段落没有 block，段距走 `set par(spacing:)`（见 par_spacing）。
 ///
@@ -176,16 +182,12 @@ fn block_spacing_args(
     let (size_pt, _) = split_number_unit(&size)
         .ok_or_else(|| ValueError::Length(item.style.size.0.clone()))?;
     let leading = line_height_to_leading(&p.spacing.line_height, size_pt, ctx)?;
-    let is_zero = |v: &str| {
-        let t = v.trim();
-        t.is_empty() || split_number_unit(t).map(|(n, _)| n == 0.0).unwrap_or(false)
-    };
     let above = paragraph_spacing_to_typst(&p.spacing.before.0, &p.spacing.line_height, ctx)?;
     let below = paragraph_spacing_to_typst(&p.spacing.after.0, &p.spacing.line_height, ctx)?;
     Ok(vec![
         format!(
             "above: {}",
-            if is_zero(&p.spacing.before.0) {
+            if spacing_is_zero(&p.spacing.before.0) {
                 leading.clone()
             } else {
                 above
@@ -193,7 +195,7 @@ fn block_spacing_args(
         ),
         format!(
             "below: {}",
-            if is_zero(&p.spacing.after.0) {
+            if spacing_is_zero(&p.spacing.after.0) {
                 leading
             } else {
                 below
@@ -295,6 +297,26 @@ pub fn render_heading_rules(
             .map(|a| format!("set align({a})\n  "))
             .unwrap_or_default();
 
+        // 标题前的段前间距（before 非零时）不能只靠 block 的 `above`：Typst 的
+        // block 间距是 weak spacing（weakness 3），**区域/页面开头不保留** ——
+        // 文档以标题开篇时「标题前空两行」会整个消失（实测标题贴版心上缘）。
+        // 把间距以 `#v(...)`（weakness 0，页面顶部保留）塞进 block 内容、随块移动：
+        // 页面断开时不会把空白孤悬在上一页底部，新页顶部也仍然保留这段间距。
+        // 同时把 block 的 above 归零，避免中段衔接时间距翻倍。
+        let v_inside = if spacing_is_zero(&item.paragraph.spacing.before.0) {
+            String::new()
+        } else {
+            let value = paragraph_spacing_to_typst(
+                &item.paragraph.spacing.before.0,
+                &item.paragraph.spacing.line_height,
+                ctx,
+            )?;
+            if let Some(above) = block.iter_mut().find(|a| a.starts_with("above:")) {
+                *above = "above: 0pt".to_owned();
+            }
+            format!("#v({value}) ")
+        };
+
         // `#it.body` 丢掉了编号：`set heading(numbering:)` 生成的编号在
         // `it.body` 之外，自定义 `show heading` 必须自己拼回去。
         //
@@ -307,7 +329,7 @@ pub fn render_heading_rules(
              set text({text})\n  \
              set par({par})\n  \
              {align}\
-             block({})[#par[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]]\n\
+             block({})[{v_inside}#par[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]]\n\
              }}\n",
             block.join(", ")
         ));
@@ -475,13 +497,26 @@ mod tests {
 
     #[test]
     fn nonzero_margin_heading_block_keeps_config_value() {
-        // fixture h1：行高 1.5em（倍数）→ before/after 1lines = 1.5em，非零则按
-        // 配置值发，不改成 leading。
+        // fixture h1：行高 1.5em（倍数）→ before/after 1lines = 1.5em。before 非零
+        // 改由块内 `#v(...)` 承担（页面顶部保留），block above 归零防翻倍；
+        // below 仍按配置值发。
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         let h1 = rule_body(&out, 1);
-        assert!(h1.contains("above: 1.5em"), "{h1}");
+        assert!(h1.contains("#v(1.5em)"), "{h1}");
+        assert!(h1.contains("above: 0pt"), "{h1}");
         assert!(h1.contains("below: 1.5em"), "{h1}");
+    }
+
+    #[test]
+    fn zero_margin_heading_emits_no_v() {
+        // before 为 0 的标题（fixture h3/h4）不发 `#v(...)`，块间距照旧走 leading。
+        let rule = gb_rule();
+        let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
+        let h3 = rule_body(&out, 3);
+        assert!(!h3.contains("#v("), "{h3}");
+        let h4 = rule_body(&out, 4);
+        assert!(!h4.contains("#v("), "{h4}");
     }
 
     #[test]

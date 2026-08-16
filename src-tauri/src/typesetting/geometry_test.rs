@@ -346,3 +346,60 @@ fn gb33476_zero_margin_boundaries_flow_at_line_pitch() {
     let doc = "## 二级标题文字足够长需要换行观察标题行距二级标题文字足够长需要换行观察标题行距二级标题文字足够长需要换行观察标题行距二级标题文字足够长需要换行\n\n正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行。\n\n正文第二段。\n";
     assert_uniform_pitch(&config, doc, 29.452);
 }
+
+// ─── 标题前段距（页面顶部保留）──────────────────────────────────────────────
+//
+// block 的 `above` 是 weak spacing（weakness 3），Typst 在区域/页面开头不保留，
+// 文档以标题开篇时「标题前空两行」（h1 before: 2lines）会消失。序言层把非零
+// before 以 `#v(...)`（weakness 0）塞进标题块内容、随块移动，页面断开也不会把
+// 空白孤悬在上一页底部 —— 对位 v0.1 的 `h1 { margin-top: 2lines }`。
+
+#[test]
+fn title_before_spacing_renders_at_document_start() {
+    // 文档以 h1 开篇：标题应位于版心上缘 + 2 行（58.9pt）+ 行盒顶部 0.75em（16.5pt）
+    // 处，而不是贴版心上缘（修复前实测贴边）。
+    let mut config = gb_rule();
+    to_33476(&mut config);
+    let lines = measure(&build_source(&config, "# 标题\n\n正文第二段。\n"));
+    let top_margin_pt = 37.0 * 72.0 / 25.4; // fixture 上边距 37mm
+    let title = lines
+        .iter()
+        .find(|l| l.text.contains('标'))
+        .expect("标题必须出现");
+    let expected = top_margin_pt + 2.0 * 29.452 + 0.75 * 22.0;
+    assert!(
+        (title.baseline_pt - expected).abs() < 0.1,
+        "标题应距版心上缘 2 行（基线 {expected:.2}），实测 {:.2}",
+        title.baseline_pt
+    );
+}
+
+#[test]
+fn title_before_spacing_survives_page_break() {
+    // 标题落在第二页顶部时 before 仍要保留，且第一页底部不能留下孤悬空白
+    // （v 随块移动，而不是被留在上一页）。
+    let mut config = gb_rule();
+    to_33476(&mut config);
+    let long = "正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行。\n\n".repeat(6);
+    let src = build_source(&config, &format!("{long}# 标题\n\n正文第二段。\n"));
+    let font_store = super::fonts::load_font_store(&[]);
+    let mut world = super::world::EzdocWorld::new("", font_store, PathBuf::from("/tmp"));
+    world.set_source(&src);
+    let doc: PagedDocument = typst::compile(&world)
+        .output
+        .unwrap_or_else(|e| panic!("compile must succeed: {e:?}"));
+    assert!(doc.pages().len() >= 2, "测试文档必须跨页");
+    let mut page2_lines = Vec::new();
+    collect_lines(&doc.pages()[1].frame, 0.0, 0.0, &mut page2_lines);
+    let top_margin_pt = 37.0 * 72.0 / 25.4;
+    let title = page2_lines
+        .iter()
+        .find(|l| l.text.contains('标'))
+        .expect("第二页必须有标题");
+    let expected = top_margin_pt + 2.0 * 29.452 + 0.75 * 22.0;
+    assert!(
+        (title.baseline_pt - expected).abs() < 0.1,
+        "第二页顶部的标题仍应保留 before 2 行（基线 {expected:.2}），实测 {:.2}",
+        title.baseline_pt
+    );
+}
