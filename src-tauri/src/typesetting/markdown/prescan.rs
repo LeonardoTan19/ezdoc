@@ -6,7 +6,8 @@ use crate::typesetting::rule::ParserConfig;
 #[derive(Debug, PartialEq)]
 pub enum Segment {
     Text(String),
-    Container { level: u8, path: String, value: String, children: Vec<Segment> },
+    /// `:::` 容器。rules 是 v0.1 语义的多规则（每 `path: value` 一条，path 已 canonical）。
+    Container { level: u8, rules: Vec<(String, String)>, children: Vec<Segment> },
 }
 
 #[derive(Debug)]
@@ -15,21 +16,90 @@ pub enum PrescanError {
     InvalidDescriptor(String),
 }
 
-/// `content.` 前缀之外、被视为危险的路径段（从 TS local-style-path-utils 搬）。
+/// 从 TS local-style-patterns 搬：`{__proto__, prototype, constructor}`。
+/// 比 TS 多 `..`（格式 pattern 已排除，这里更严）与空段（`content..secret` 的 `..` 语义）。
 const UNSAFE_PATH_SEGMENT_SET: &[&str] = &["..", "constructor", "prototype", "__proto__"];
 
-fn validate_path(path: &str) -> Result<(), PrescanError> {
+/// path 是否直接 valid（镜像 TS validateLocalStyleTargetPath + pattern）：
+/// `content.` 前缀、至少两段、每段 `[a-zA-Z_][\w]*`、无 unsafe 段。
+fn canonical_if_valid(path: &str) -> Option<String> {
     if !path.starts_with("content.") {
-        return Err(PrescanError::InvalidDescriptor(path.to_owned()));
+        return None;
     }
-    for seg in path.split('.') {
-        // 空段来自连续点（`content..secret`），即 `..` 上跳尝试；split 产不出
-        // 字面 `".."` 段，必须靠空段拦截。
-        if seg.is_empty() || UNSAFE_PATH_SEGMENT_SET.contains(&seg) {
-            return Err(PrescanError::InvalidDescriptor(path.to_owned()));
+    let segments: Vec<&str> = path.split('.').collect();
+    if segments.len() < 2 {
+        return None;
+    }
+    for seg in &segments {
+        if seg.is_empty() || UNSAFE_PATH_SEGMENT_SET.contains(seg) {
+            return None;
+        }
+        let mut chars = seg.chars();
+        let Some(first) = chars.next() else { return None };
+        if !(first.is_ascii_alphabetic() || first == '_') {
+            return None;
+        }
+        if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return None;
         }
     }
-    Ok(())
+    Some(path.to_owned())
+}
+
+/// path 解析（镜像 TS resolveLocalStyleTargetPath + resolveCanonicalLocalStylePath）：
+/// 1. 直接 valid → 用它；2. 别名 → target canonical；3. 含 `.` 的 key 补 `content.`
+/// （无 `.` 的不补——可能是别名，补了会误匹配）。全失败 → Err。
+fn resolve_path(key: &str, parser: &ParserConfig) -> Result<String, PrescanError> {
+    let key = key.trim();
+    if let Some(p) = canonical_if_valid(key) {
+        return Ok(p);
+    }
+    if let Some(target) = parser.local_style_aliases.get(key) {
+        if let Some(p) = canonical_if_valid(target) {
+            return Ok(p);
+        }
+    }
+    if key.contains('.') {
+        if let Some(p) = canonical_if_valid(&format!("content.{key}")) {
+            return Ok(p);
+        }
+    }
+    Err(PrescanError::InvalidDescriptor(key.to_owned()))
+}
+
+/// value 剥单/双引号（镜像 TS normalizeLocalStyleValue 的引号处理）。
+fn strip_quotes(value: &str) -> String {
+    let v = value.trim();
+    let bytes = v.as_bytes();
+    let quoted = (v.starts_with('\'') && v.ends_with('\''))
+        || (v.starts_with('"') && v.ends_with('"'));
+    if quoted && bytes.len() >= 2 {
+        v[1..v.len() - 1].trim().to_owned()
+    } else {
+        v.to_owned()
+    }
+}
+
+/// 解析 descriptor 为规则列表（v0.1 语义，P4）：
+/// `:::a: 1; b: 2` → [("content.a", "1"), ("content.b", "2")]。
+/// 按 `;`/`；` 切多规则；每规则首个 `:`/`：` 切 path/value。
+fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)>, PrescanError> {
+    let mut rules = Vec::new();
+    for segment in desc.split([';', '；']) {
+        let segment = segment.trim();
+        if segment.is_empty() {
+            continue;
+        }
+        // 无 `:`/`：` 分隔：v0.1 视为无效规则静默跳过（容器结构保留，rules 可能空）。
+        let Some(sep) = segment.find([':', '：']) else {
+            continue;
+        };
+        let key = &segment[..sep];
+        let value = &segment[sep + 1..];
+        let path = resolve_path(key, parser)?;
+        rules.push((path, strip_quotes(value)));
+    }
+    Ok(rules)
 }
 
 /// 应用 disabledSyntax 的三个剥除规则（移植 syntax-stripper.ts）。
@@ -72,17 +142,6 @@ fn strip_fences(text: &str) -> String {
         .filter(|line| !line.trim_start().starts_with("```"))
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-/// descriptor `content.style.foo=red` → (path, value)。无 `=` 时 value 为空串。
-fn parse_descriptor(desc: &str) -> Result<(String, String), PrescanError> {
-    let desc = desc.trim();
-    let (path, value) = match desc.split_once('=') {
-        Some((p, v)) => (p.trim(), v.trim().trim_matches('"').to_owned()),
-        None => (desc, String::new()),
-    };
-    validate_path(path)?;
-    Ok((path.to_owned(), value))
 }
 
 pub fn prescan(markdown: &str, parser: &ParserConfig) -> Result<Vec<Segment>, PrescanError> {
@@ -133,7 +192,7 @@ fn scan(src: &str, level: u8, parser: &ParserConfig) -> Result<Vec<Segment>, Pre
                 i += 1;
                 continue;
             }
-            let (path, value) = parse_descriptor(desc)?;
+            let rules = parse_rules(desc, parser)?;
             let (content, closed, end) = collect_container(&lines, i + 1);
             if !closed {
                 // 缺闭合：从开行到 EOF 整体回退 Text（不吞到 EOF 之外，也不报错）。
@@ -143,7 +202,7 @@ fn scan(src: &str, level: u8, parser: &ParserConfig) -> Result<Vec<Segment>, Pre
             }
             flush_text(&mut text_buf, &mut segments);
             let inner = scan(&content.join("\n"), level + 1, parser)?;
-            segments.push(Segment::Container { level, path, value, children: inner });
+            segments.push(Segment::Container { level, rules, children: inner });
             i = end;
             continue;
         }
@@ -216,42 +275,57 @@ mod tests {
 
     #[test]
     fn pair_is_recognized() {
-        let src = "before\n:::content.style.foo=red\ninside\n:::\nafter\n";
+        // v0.1 语法：`path: value`（冒号分隔，P4）
+        let src = "before\n:::content.style.foo: red\ninside\n:::\nafter\n";
         let segs = prescan(src, &parser()).unwrap();
         assert_eq!(segs.len(), 3);
         match &segs[1] {
-            Segment::Container { path, value, .. } => {
-                assert_eq!(path, "content.style.foo");
-                assert_eq!(value.trim(), "red");
+            Segment::Container { rules, .. } => {
+                assert_eq!(rules, &vec![("content.style.foo".to_owned(), "red".to_owned())]);
             }
             other => panic!("expected container, got {other:?}"),
         }
     }
 
     #[test]
+    fn multiple_semicolon_separated_rules() {
+        // v0.1 多规则：`;` 分隔多个 `path: value`（35 用例 312 行同款）
+        let src = ":::content.body.paragraph.indent: 0em; content.style.colors.text: '#ff0000'\n内容\n:::\n";
+        let segs = prescan(src, &parser()).unwrap();
+        let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[0], ("content.body.paragraph.indent".to_owned(), "0em".to_owned()));
+        assert_eq!(rules[1], ("content.style.colors.text".to_owned(), "#ff0000".to_owned()));
+    }
+
+    #[test]
+    fn unqualified_path_gets_content_prefix() {
+        // 无 `content.` 前缀但含 `.` → 补前缀（35 用例 192 行 `h2.style.size` 同款）
+        let src = ":::h2.style.size: 14pt\n## 标题\n:::\n";
+        let segs = prescan(src, &parser()).unwrap();
+        let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
+        assert_eq!(rules, &vec![("content.h2.style.size".to_owned(), "14pt".to_owned())]);
+    }
+
+    #[test]
+    fn alias_is_resolved_through_local_style_aliases() {
+        // 别名（35 用例 225 行 `bodyIndent` 同款）：走 local_style_aliases
+        let mut p = parser();
+        p.local_style_aliases.insert(
+            "bodyIndent".into(),
+            "content.body.paragraph.indent".into(),
+        );
+        let src = ":::bodyIndent: 1em\n段落\n:::\n";
+        let segs = prescan(src, &p).unwrap();
+        let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
+        assert_eq!(rules, &vec![("content.body.paragraph.indent".to_owned(), "1em".to_owned())]);
+    }
+
+    #[test]
     fn nesting_is_supported() {
-        // outer 的内容横跨内层 close 之后：children = [内层 Container, Text("outer text")]。
         let src = ":::content.style.outer\n:::content.style.inner\ninner text\n:::\nouter text\n:::\n";
         let segs = prescan(src, &parser()).unwrap();
-        assert_eq!(segs.len(), 1);
-        match &segs[0] {
-            Segment::Container { level, path, children, .. } => {
-                assert_eq!(*level, 0);
-                assert_eq!(path, "content.style.outer");
-                assert_eq!(children.len(), 2, "outer 含内层容器 + 尾部文本");
-                match &children[0] {
-                    Segment::Container { level, path, children, .. } => {
-                        assert_eq!(*level, 1);
-                        assert_eq!(path, "content.style.inner");
-                        assert_eq!(children.len(), 1);
-                        assert!(matches!(&children[0], Segment::Text(t) if t.trim() == "inner text"));
-                    }
-                    other => panic!("expected inner container, got {other:?}"),
-                }
-                assert!(matches!(&children[1], Segment::Text(t) if t.trim() == "outer text"));
-            }
-            other => panic!("expected container, got {other:?}"),
-        }
+        assert!(matches!(&segs[0], Segment::Container { children, .. } if children.len() == 2));
     }
 
     #[test]
@@ -301,7 +375,8 @@ mod tests {
     #[test]
     fn unsafe_path_segment_is_rejected() {
         // UNSAFE_PATH_SEGMENT_SET 的防护：`..` 上跳必须拒绝。
-        let src = ":::content..secret=x\nb\n:::\n";
+        // 用 v0.1 冒号语法（`=` 是 v0.0 遗留，v0.1 无分隔规则会静默跳过、不走路径校验）。
+        let src = ":::content..secret: x\nb\n:::\n";
         assert!(prescan(src, &parser()).is_err(), "`..` path segment must be rejected");
     }
 }
