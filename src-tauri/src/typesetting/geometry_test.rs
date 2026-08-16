@@ -271,3 +271,78 @@ fn heading_with_zero_indent_stays_flush() {
         heading_start - margin
     );
 }
+
+// ─── 段落衔接行距 ────────────────────────────────────────────────────────────
+//
+// Typst 0.15 的段距由 `par.spacing`（默认 1.2em）控制，`#show par: set block(
+// above/below)` 对纯文本段落无效；行盒被钉成 1em 后，相邻段落首行基线距 =
+// 字号 + spacing。序言层已把正文 spacing 设为 leading（标题块的零间距 above/below
+// 也改为 leading，避免把相邻段距清零），使段落衔接与段内行距一致 —— 对位 v0.1
+// margin 为 0 的 `p` / `hN`（衔接行距恰等于 line-height）。
+
+/// 该规则下同字号 16pt 的所有相邻行基线距（含段落衔接处）是否都是期望行距。
+fn assert_uniform_pitch(config: &RuleConfig, doc: &str, expected_pt: f64) {
+    let lines = measure(&build_source(config, doc));
+    let mut prev: Option<&InkLine> = None;
+    let mut checked = 0;
+    for l in lines.iter().filter(|l| (l.size_pt - 16.0).abs() < 0.01) {
+        if let Some(p) = prev {
+            let delta = l.baseline_pt - p.baseline_pt;
+            if delta.abs() > 0.01 {
+                assert!(
+                    (delta - expected_pt).abs() < 0.05,
+                    "16pt 相邻行基线距应为 {expected_pt}pt，实测 {delta:.2}（{:?} → {:?}）",
+                    p.text.chars().take(8).collect::<String>(),
+                    l.text.chars().take(8).collect::<String>()
+                );
+                checked += 1;
+            }
+        }
+        prev = Some(l);
+    }
+    assert!(checked >= 2, "必须量到至少两处行距，实测 {checked}");
+}
+
+#[test]
+fn paragraph_break_pitch_matches_line_pitch() {
+    // 之前段落衔接处 35.2pt（默认 1.2em 段距）而段内 28.95pt —— 段落之间
+    // 凭空多出一段"新行距"。正文 spacing = leading 后应同为 28.95pt。
+    let config = gb_rule();
+    let doc = "正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行。\n\n正文第二段。\n";
+    assert_uniform_pitch(&config, doc, 28.95);
+}
+
+/// 把 fixture 调成 gb-t-33476.yaml 的形状：正文与 h2–h4 同字号 16pt、同行高
+/// 10.39mm（29.452pt）、before/after 全 0；h1 22pt、2lines/1lines。
+fn to_33476(config: &mut RuleConfig) {
+    for item in [
+        &mut config.content.body,
+        &mut config.content.h2,
+        &mut config.content.h3,
+        &mut config.content.h4,
+    ] {
+        item.style.size = CssLength("16pt".into());
+        item.paragraph.spacing.line_height = "10.39mm".into();
+        item.paragraph.spacing.before =
+            crate::typesetting::rule::CssParagraphSpacing("0lines".into());
+        item.paragraph.spacing.after =
+            crate::typesetting::rule::CssParagraphSpacing("0lines".into());
+    }
+    config.content.h1.style.size = CssLength("22pt".into());
+    config.content.h1.paragraph.spacing.line_height = "10.39mm".into();
+    config.content.h1.paragraph.spacing.before =
+        crate::typesetting::rule::CssParagraphSpacing("2lines".into());
+    config.content.h1.paragraph.spacing.after =
+        crate::typesetting::rule::CssParagraphSpacing("1lines".into());
+}
+
+#[test]
+fn gb33476_zero_margin_boundaries_flow_at_line_pitch() {
+    // 之前：正文段衔接 35.2pt、标题紧贴正文只有 16.5pt —— 标题行距与正文
+    // 不一致、换段多出行距。33476 的 h2/h3/h4 与正文同字号同行高、零段距，
+    // 多行标题内部、标题↔正文、正文↔正文的衔接都应同为 29.452pt。
+    let mut config = gb_rule();
+    to_33476(&mut config);
+    let doc = "## 二级标题文字足够长需要换行观察标题行距二级标题文字足够长需要换行观察标题行距二级标题文字足够长需要换行观察标题行距二级标题文字足够长需要换行\n\n正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行观察行距正文第一段内容足够长以便换行。\n\n正文第二段。\n";
+    assert_uniform_pitch(&config, doc, 29.452);
+}
