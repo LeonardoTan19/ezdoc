@@ -84,11 +84,20 @@ fn par_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>
     let (size_pt, _) = split_number_unit(&size)
         .ok_or_else(|| ValueError::Length(item.style.size.0.clone()))?;
 
-    Ok(vec![
+    let mut args = vec![
         format!("leading: {}", line_height_to_leading(&p.spacing.line_height, size_pt)?),
-        format!("justify: {}", p.align == "justify"),
         format!("first-line-indent: {}", css_length_to_typst(&p.indent.0, ctx)?),
-    ])
+    ];
+    // CSS text-align → Typst `set par`。Typst 的 `justify` 与 `align` 是独立
+    // 参数且互斥，只发应发的那一个；其他/空值省略（默认左对齐）。
+    match p.align.as_str() {
+        "justify" => args.push("justify: true".to_owned()),
+        "center" => args.push("align: center".to_owned()),
+        "left" => args.push("align: left".to_owned()),
+        "right" => args.push("align: right".to_owned()),
+        _ => {}
+    }
+    Ok(args)
 }
 
 /// 段前后间距 → `block(above:, below:)`。`set par` 管不到这个。
@@ -248,6 +257,20 @@ mod tests {
         assert!(out.contains("#set par("), "{out}");
         assert!(out.contains("first-line-indent:"), "{out}");
         assert!(out.contains("justify:"), "{out}");
+    }
+
+    #[test]
+    fn center_align_emits_align_center_not_justify() {
+        // fixture 的 h1 是 align: center —— 之前只发 justify: bool，center
+        // 会静默变左对齐（内置规则 gb-t-9704 的 h1 靠它居中）。
+        let rule = gb_rule();
+        let args = par_args(&rule.content.h1, &ctx()).unwrap();
+        assert!(args.iter().any(|a| a == "align: center"), "{args:?}");
+        // justify 与 align 是独立参数且互斥，只发应发的那一个
+        assert!(
+            !args.iter().any(|a| a.starts_with("justify")),
+            "justify must not coexist with align: {args:?}"
+        );
     }
 
     #[test]
