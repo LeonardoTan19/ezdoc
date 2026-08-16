@@ -118,10 +118,11 @@ pub fn render_page_rule(
     Ok(format!("#set page({})\n", args.join(", ")))
 }
 
-/// 把两个已转换为 Typst 字面量的长度（如 "35mm" / "17mm"）按 `combine`
-/// 折算成单个字面量（如 "18mm"）。单位不一致时返回 `None`，调用方回退到
-/// 算式形态 —— 两者对 Typst 等价，只是折算后更易读（brief Step 7/8 的选定形态）。
-fn fold_dy(a: &str, b: &str, combine: fn(f64, f64) -> f64) -> Option<String> {
+/// 把两个同单位的 Typst 长度字面量（如 "35mm" / "17mm"）按 `combine` 折算成
+/// 单个字面量（如 "18mm"）。单位不一致时返回 `None`——两个长度单位不同无法
+/// 直接相减/相加出一个字面量，调用方据此回退到算式形态（`a + b` / `-(a - b)`）。
+/// 算式形态与折算形态对 Typst 等价，只是折算后更易读（brief Step 7/8 的选定形态）。
+fn fold_same_unit(a: &str, b: &str, combine: fn(f64, f64) -> f64) -> Option<String> {
     let (a_val, a_unit) = split_number_unit(a)?;
     let (b_val, b_unit) = split_number_unit(b)?;
     if a_unit != b_unit {
@@ -146,9 +147,9 @@ fn render_foreground(
     // top 锚点：dy = margin + offset（都向下）
     // bottom 锚点：dy = -(margin − offset)（向上为负）
     let dy = match vertical_anchor {
-        "top" => fold_dy(&margin, &offset, |m, o| m + o)
+        "top" => fold_same_unit(&margin, &offset, |m, o| m + o)
             .unwrap_or_else(|| format!("{margin} + {offset}")),
-        _ => fold_dy(&margin, &offset, |m, o| -(m - o))
+        _ => fold_same_unit(&margin, &offset, |m, o| -(m - o))
             .unwrap_or_else(|| format!("-({margin} - {offset})")),
     };
 
@@ -260,6 +261,28 @@ mod tests {
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
         // 签名与 Task 9 的 #let ezdoc-num-page(n, style) 对齐：两参
         assert!(out.contains("ezdoc-num-page(here().page(), \""), "{out}");
+    }
+
+    #[test]
+    fn dy_falls_back_to_algebraic_form_when_units_differ() {
+        // schema 不约束 margin 与 offset 同单位；折算（fold_same_unit）只在
+        // 同单位时适用，跨单位应回退到算式形态，且输出仍是合法 Typst。
+        let rule = gb_rule();
+
+        // bottom 锚点：margins.bottom = 35mm（fixture 默认），offset 换成 8pt。
+        let mut bottom_pagination = rule.pagination.clone().expect("fixture has pagination");
+        bottom_pagination.position.vertical.offset =
+            crate::typesetting::rule::CssLength("8pt".to_owned());
+        let out = render_page_rule(&rule.page, &bottom_pagination, &ctx()).unwrap();
+        assert!(out.contains("dy: -(35mm - 8pt)"), "{out}");
+
+        // top 锚点：margins.top = 37mm（fixture 默认），offset 同样换成 8pt。
+        let mut top_pagination = rule.pagination.expect("fixture has pagination");
+        top_pagination.position.vertical.anchor = "top".to_owned();
+        top_pagination.position.vertical.offset =
+            crate::typesetting::rule::CssLength("8pt".to_owned());
+        let out = render_page_rule(&rule.page, &top_pagination, &ctx()).unwrap();
+        assert!(out.contains("dy: 37mm + 8pt"), "{out}");
     }
 
     #[test]
