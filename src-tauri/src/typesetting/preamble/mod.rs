@@ -7,7 +7,7 @@ pub mod value;
 use crate::typesetting::preamble::content::{render_body_rules, render_heading_rules};
 use crate::typesetting::preamble::numbering::render_numbering_functions;
 use crate::typesetting::preamble::page::{render_page_rule, PreambleError};
-use crate::typesetting::preamble::value::{split_number_unit, LengthContext};
+use crate::typesetting::preamble::value::{css_length_to_pt, split_number_unit, LengthContext};
 use crate::typesetting::rule::{
     CssLength, PaginationAnchor, PaginationConfig, PaginationPositionConfig,
     PaginationStyleConfig, PaginationStyleColors, RuleConfig, TextFontConfig,
@@ -52,14 +52,15 @@ pub fn generate_preamble(config: &RuleConfig) -> Result<String, PreambleError> {
     // tracking 变成 −10.43pt 每个字符压扁。mm/cm/in 转 pt；em/无单位按 root_font。
     fn pt_of(value: &str, root_font_pt: f64) -> Option<f64> {
         let (n, unit) = split_number_unit(value)?;
-        Some(match unit {
-            "pt" => n,
-            "mm" => n * 72.0 / 25.4,
-            "cm" => n * 72.0 / 2.54,
-            "in" => n * 72.0,
-            "em" | "" => n * root_font_pt,
-            _ => return None,
-        })
+        // `em` / 无单位是相对单位，基准由调用方给（这里是根字号）；其余绝对单位
+        // 交给 css_length_to_pt 统一换算，避免单位表出现第三份副本各自漂移。
+        match unit {
+            "em" | "" => Some(n * root_font_pt),
+            _ => css_length_to_pt(
+                value,
+                &LengthContext { root_font_size_pt: root_font_pt, content_width_pt: 0.0 },
+            ),
+        }
     }
     let root_font_size_pt = pt_of(&config.content.body.style.size.0, 16.0).unwrap_or(16.0);
     let w = pt_of(&config.page.dimensions.width.0, root_font_size_pt).unwrap_or(0.0);

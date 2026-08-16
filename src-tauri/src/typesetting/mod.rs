@@ -1,5 +1,7 @@
 pub mod engine;
 pub mod fonts;
+#[cfg(test)]
+mod geometry_test;
 pub mod markdown;
 pub mod preamble;
 pub mod protocol;

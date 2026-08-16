@@ -51,6 +51,51 @@ pub(crate) fn split_number_unit(value: &str) -> Option<(f64, &str)> {
     number.trim().parse::<f64>().ok().map(|n| (n, unit))
 }
 
+/// 绝对长度 → pt 数值。`css_length_to_typst` 对 `mm/cm/in/em` 是**原样返回**
+/// （Typst 同名单位直接可用），所以任何需要拿数值做算术的地方都不能用它的输出
+/// 直接相减 —— 那等于把 `10mm` 当 `10pt` 读。`em` 不在此列：它是相对单位，
+/// 调用方须自行决定基准。
+pub(crate) fn css_length_to_pt(value: &str, ctx: &LengthContext) -> Option<f64> {
+    let (n, unit) = split_number_unit(value)?;
+    Some(match unit {
+        "pt" => n,
+        "mm" => n * 72.0 / 25.4,
+        "cm" => n * 72.0 / 2.54,
+        "in" => n * 72.0,
+        "px" => n * 0.75,
+        "rem" => n * ctx.root_font_size_pt,
+        "" if n == 0.0 => 0.0,
+        _ => return None,
+    })
+}
+
+/// CSS `line-height` 的取值。**相对单位一律以字号为基准**：无单位、`em`、`%`
+/// 都是字号的倍数（CSS 规定 `line-height: 150%` 是字号的 150%，与宽度类属性的
+/// `%` 语义不同）。其余是绝对长度。
+///
+/// 这条语义此前没落实，四种输入全错：`%` 走了版心宽百分比、`mm/cm/in` 被当 pt
+/// 读、`rem` 拿本级字号当根字号、`em` 在 `Nlines` 里被当 pt 用。前两种会算出负
+/// leading，直接让相邻两行墨迹叠在一起。
+pub(crate) enum LineHeight {
+    /// 字号的倍数
+    Multiple(f64),
+    /// 绝对长度（pt）
+    Absolute(f64),
+}
+
+pub(crate) fn parse_line_height(
+    value: &str,
+    ctx: &LengthContext,
+) -> Result<LineHeight, ValueError> {
+    let err = || ValueError::Length(value.to_owned());
+    let (n, unit) = split_number_unit(value).ok_or_else(err)?;
+    Ok(match unit {
+        "" | "em" => LineHeight::Multiple(n),
+        "%" => LineHeight::Multiple(n / 100.0),
+        _ => LineHeight::Absolute(css_length_to_pt(value, ctx).ok_or_else(err)?),
+    })
+}
+
 pub fn css_length_to_typst(value: &str, ctx: &LengthContext) -> Result<String, ValueError> {
     let err = || ValueError::Length(value.to_owned());
     let (n, unit) = split_number_unit(value).ok_or_else(err)?;
@@ -231,18 +276,15 @@ pub fn paragraph_spacing_to_typst(
             .trim()
             .parse::<f64>()
             .map_err(|_| ValueError::Spacing(value.to_owned()))?;
-        let (pitch, unit) = split_number_unit(line_height)
-            .ok_or_else(|| ValueError::Spacing(value.to_owned()))?;
-        return Ok(match unit {
-            // 倍数行距：行距本身是 pitch × 1em
-            "" => format!("{}em", number_literal(n * pitch)),
-            _ => {
-                let pitch_pt = css_length_to_typst(line_height, ctx)?;
-                let (pt, _) = split_number_unit(&pitch_pt)
-                    .ok_or_else(|| ValueError::Spacing(value.to_owned()))?;
-                format!("{}pt", number_literal(n * pt))
-            }
-        });
+        // 行高的单位语义由 parse_line_height 统一裁决（相对 → 字号倍数）。
+        return Ok(
+            match parse_line_height(line_height, ctx)
+                .map_err(|_| ValueError::Spacing(value.to_owned()))?
+            {
+                LineHeight::Multiple(m) => format!("{}em", number_literal(n * m)),
+                LineHeight::Absolute(pt) => format!("{}pt", number_literal(n * pt)),
+            },
+        );
     }
 
     css_length_to_typst(trimmed, ctx)
@@ -362,6 +404,33 @@ mod tests {
         assert_eq!(
             paragraph_spacing_to_typst("2lines", "28.95pt", &ctx()).unwrap(),
             "57.9pt"
+        );
+    }
+
+    #[test]
+    fn spacing_lines_keep_em_line_height_relative() {
+        // `1.5em` 行距的 2 行 = 3em。曾经走绝对分支把 em 的数值当 pt 用 → "3pt"。
+        assert_eq!(
+            paragraph_spacing_to_typst("2lines", "1.5em", &ctx()).unwrap(),
+            "3em"
+        );
+    }
+
+    #[test]
+    fn spacing_lines_treat_percent_line_height_as_font_multiple() {
+        // `150%` 行距的 2 行 = 3em，不是版心宽的 300%。
+        assert_eq!(
+            paragraph_spacing_to_typst("2lines", "150%", &ctx()).unwrap(),
+            "3em"
+        );
+    }
+
+    #[test]
+    fn spacing_lines_convert_millimetre_line_height() {
+        // 10mm = 28.3465pt → 2 行 = 56.6929pt（曾经当 10pt 读 → "20pt"）。
+        assert_eq!(
+            paragraph_spacing_to_typst("2lines", "10mm", &ctx()).unwrap(),
+            "56.6929pt"
         );
     }
 

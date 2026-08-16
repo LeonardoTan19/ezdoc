@@ -27,6 +27,68 @@ pub fn escape_text(text: &str) -> String {
     out
 }
 
+/// 无断点串的最大容忍长度。超过就在字符间插 ZWSP。
+///
+/// 取 30：自然语言里没有这么长的词（最长的英德技术词约 25–28 字符），所以正常
+/// 文本不受影响；到这个长度的连续拉丁串基本都是哈希、base64、长标识符之类
+/// 机器产物，正是会顶出版心的那些。阈值不能取小 —— ZWSP 是无惩罚断点，
+/// 优化器为了排面会真的在那里断行，插进正常词里就成了词中间断行。
+const MAX_UNBROKEN_RUN: usize = 30;
+
+/// UAX #14 下本就存在断点机会的字符：空白，以及 CJK 表意/假名/谚文（相邻表意字
+/// 之间可断）。这些字符不参与「无断点串」的累计。
+fn gives_break_opportunity(c: char) -> bool {
+    if c.is_whitespace() {
+        return true;
+    }
+    matches!(u32::from(c),
+        0x2E80..=0x9FFF        // CJK 部首补充 … CJK 统一表意
+        | 0xAC00..=0xD7AF      // 谚文音节
+        | 0xF900..=0xFAFF      // CJK 兼容表意
+        | 0xFF00..=0xFF60      // 全角形式
+        | 0x20000..=0x3FFFF    // CJK 扩展 B 及以后
+    )
+}
+
+/// 给超长无断点串插入零宽空格（U+200B），对位 v0.1 的
+/// `overflow-wrap: break-word`（body-builder.ts）。
+///
+/// ZWSP 是断点**机会**而非强制断行，Typst 只在需要时才用，所以短于阈值的文本
+/// 原样返回、正常排版不受影响。Typst 侧没有等价开关：`hyphenate` 靠词典，对
+/// 重复字母串无断点（实测仍溢出）；`costs` 只调权重不新增断点。
+pub fn soften_long_runs(text: &str) -> String {
+    // 先定位每个无断点串，只对超阈值的那些插 ZWSP，其余原样复制。
+    let mut out = String::with_capacity(text.len());
+    let mut run = String::new();
+
+    let flush = |run: &mut String, out: &mut String| {
+        if run.chars().count() > MAX_UNBROKEN_RUN {
+            let mut first = true;
+            for c in run.chars() {
+                if !first {
+                    out.push('\u{200B}');
+                }
+                out.push(c);
+                first = false;
+            }
+        } else {
+            out.push_str(run);
+        }
+        run.clear();
+    };
+
+    for c in text.chars() {
+        if gives_break_opportunity(c) {
+            flush(&mut run, &mut out);
+            out.push(c);
+        } else {
+            run.push(c);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
 /// 引号串转义（用于链接 URL / 代码语言 / 容器 rule value 里的双引号字符串字面量）。
 fn escape_raw(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
@@ -65,6 +127,12 @@ fn emit_segments(
                     );
                 }
                 out.push_str(&inner);
+                // 补换行：Typst 的块级标记（`=` 标题、列表项等）只在行首生效。
+                // 容器闭合的 `]` 后面直接拼下一段的话，`# 标题` 会变成 `]= 标题`
+                // —— `=` 不在行首，渲染成字面量文本，看起来就是「标题没映射」。
+                if !out.ends_with('\n') {
+                    out.push('\n');
+                }
             }
         }
     }
@@ -112,7 +180,10 @@ fn emit_node<'a>(out: &mut String, node: &'a AstNode<'a>, ctx: &EmitCtx) -> Resu
             }
             out.push('\n');
         }
-        NodeValue::Text(t) => out.push_str(&escape_text(t)),
+        // soften 必须在 escape 之前：反过来会在反斜杠与被转义字符之间插入 ZWSP，
+        // 把转义拆坏。代码块（CodeBlock/raw）故意不 soften —— ZWSP 会跟着复制粘贴
+        // 进代码里。
+        NodeValue::Text(t) => out.push_str(&escape_text(&soften_long_runs(t))),
         NodeValue::Strong => {
             out.push_str("#strong[");
             for child in node.children() {
@@ -308,6 +379,56 @@ mod tests {
     }
 
     #[test]
+    fn long_unbroken_run_gets_break_opportunities() {
+        // 问题 4：Typst 遵循 UAX #14，无断点长串不拆 → 溢出页面。hyphenate 也救不了
+        // （重复字母没有词典断点，实测仍是单行）。对位 v0.1 的
+        // `overflow-wrap: break-word`：插 U+200B 给断点机会。
+        let long = "A".repeat(86);
+        let out = soften_long_runs(&long);
+        assert!(out.contains('\u{200B}'), "long run must get ZWSP");
+        assert_eq!(
+            out.chars().filter(|c| *c != '\u{200B}').collect::<String>(),
+            long,
+            "ZWSP 之外的字符必须原样保留"
+        );
+    }
+
+    #[test]
+    fn ordinary_words_are_left_alone() {
+        // ZWSP 只是断点机会，但插进正常词里会让优化器在词中间断行。
+        // 阈值以下一律不碰。
+        for word in ["hello", "internationalization", "中文正文没有连续拉丁串"] {
+            assert_eq!(soften_long_runs(word), word, "{word} must be untouched");
+        }
+    }
+
+    #[test]
+    fn cjk_runs_need_no_softening() {
+        // CJK 表意字之间 UAX #14 本就可断，不必插。
+        let cjk = "中".repeat(120);
+        assert_eq!(soften_long_runs(&cjk), cjk);
+    }
+
+    #[test]
+    fn softening_runs_before_escaping_keeps_escapes_intact() {
+        // 端到端：先 soften 再 escape，反斜杠与被转义字符之间不能被 ZWSP 切开。
+        let out = emit(&format!("{}#x\n", "A".repeat(86)), &parser()).unwrap();
+        assert!(out.contains('\u{200B}'), "long run must be softened: {out}");
+        assert!(out.contains(r"\#"), "hash must still be escaped: {out}");
+        // 真正的不变量：反斜杠与它转义的字符之间不能夹 ZWSP，否则转义失效。
+        let chars: Vec<char> = out.chars().collect();
+        for (i, c) in chars.iter().enumerate() {
+            if *c == '\\' {
+                assert_ne!(
+                    chars.get(i + 1),
+                    Some(&'\u{200B}'),
+                    "ZWSP must never follow a backslash: {out}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn emit_escapes_hash_in_paragraph() {
         // 端到端：段落里的 `#` 必须转义（spec §9 最重要的一条）。
         let out = emit("has #hash\n", &parser()).unwrap();
@@ -331,6 +452,22 @@ mod tests {
         assert!(
             out.contains("#ezdoc-local(\"content.a\", \"1\")[#ezdoc-local(\"content.b\", \"2\")[x"),
             "multi-rule nesting: {out}"
+        );
+    }
+
+    #[test]
+    fn block_after_container_starts_on_its_own_line() {
+        // Typst 的 `=` 只在行首才是标题标记。容器发射完不补换行的话，
+        // 紧跟的标题会拼成 `...]= 标题` —— 渲染成字面量文本，
+        // 表现为「`#` 不映射为标题」。
+        let out = emit(":::content.style.foo: red\ninside\n:::\n# 标题\n", &parser()).unwrap();
+        let heading_line = out
+            .lines()
+            .find(|l| l.contains("标题"))
+            .expect("标题行必须存在");
+        assert!(
+            heading_line.trim_start().starts_with('='),
+            "标题必须独占行首，实测行为 {heading_line:?}（完整输出 {out:?}）"
         );
     }
 

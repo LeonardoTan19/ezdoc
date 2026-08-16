@@ -3,7 +3,8 @@
 use super::page::PreambleError;
 use super::value::{
     css_color_to_typst, css_length_to_typst, font_stack_to_typst, number_literal,
-    paragraph_spacing_to_typst, split_number_unit, LengthContext, ValueError,
+    paragraph_spacing_to_typst, parse_line_height, split_number_unit, LengthContext, LineHeight,
+    ValueError,
 };
 use crate::typesetting::rule::{ContentConfig, ContentItemConfig, ParserConfig};
 
@@ -13,19 +14,18 @@ use crate::typesetting::rule::{ContentConfig, ContentItemConfig, ParserConfig};
 /// 钉成 1em。这是把 CSS 的总行高语义翻译成 Typst 的行间空隙语义的唯一
 /// 可靠办法 —— 否则 leading 要减的是字体自身的 ascender + descender，
 /// 那个值随字体变，规则无法移植。
-pub fn line_height_to_leading(line_height: &str, font_size_pt: f64) -> Result<String, ValueError> {
-    let err = || ValueError::Length(line_height.to_owned());
-    let (n, unit) = split_number_unit(line_height).ok_or_else(err)?;
-    Ok(match unit {
-        // 倍数行距：行盒 1em，空隙 (n − 1)em
-        "" => format!("{}em", number_literal(n - 1.0)),
-        "em" => format!("{}em", number_literal(n - 1.0)),
-        _ => {
-            let ctx = LengthContext { root_font_size_pt: font_size_pt, content_width_pt: 0.0 };
-            let absolute = css_length_to_typst(line_height, &ctx)?;
-            let (pt, _) = split_number_unit(&absolute).ok_or_else(err)?;
-            format!("{}pt", number_literal(pt - font_size_pt))
-        }
+pub fn line_height_to_leading(
+    line_height: &str,
+    font_size_pt: f64,
+    ctx: &LengthContext,
+) -> Result<String, ValueError> {
+    // 单位语义交给 parse_line_height：相对单位（无单位/em/%）是字号倍数，
+    // 绝对单位换算成 pt。此前这里自造 `LengthContext { content_width_pt: 0.0 }`
+    // 并把 `root_font_size_pt` 写成本级字号，导致 `%` 算出 0pt、`rem` 用错基准。
+    Ok(match parse_line_height(line_height, ctx)? {
+        // 行盒钉成 1em，空隙 (m − 1)em
+        LineHeight::Multiple(m) => format!("{}em", number_literal(m - 1.0)),
+        LineHeight::Absolute(pt) => format!("{}pt", number_literal(pt - font_size_pt)),
     })
 }
 
@@ -85,7 +85,10 @@ fn par_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>
         .ok_or_else(|| ValueError::Length(item.style.size.0.clone()))?;
 
     let mut args = vec![
-        format!("leading: {}", line_height_to_leading(&p.spacing.line_height, size_pt)?),
+        format!(
+            "leading: {}",
+            line_height_to_leading(&p.spacing.line_height, size_pt, ctx)?
+        ),
         format!("first-line-indent: {}", css_length_to_typst(&p.indent.0, ctx)?),
     ];
     // CSS text-align → Typst。`justify` 是 `set par` 的参数；`center/right/left`
@@ -115,20 +118,28 @@ fn block_spacing_args(
     ])
 }
 
-/// `block` 参数 = 段间距 + 对齐。Typst 的 `align` 属于 `block`（`set par` 不支持），
-/// 所以 `center/right/left` 落在这里；`justify` 留在 `par_args` 的 `set par(justify:)`。
+/// `block` 参数 = 段间距。**对齐不在这里**：Typst 的 `block` 不接受 `align`
+/// 参数（`set par` 也不接受），水平对齐是独立的 `align` 元素，见
+/// `align_set_statement`。曾经把 `align: center` 塞进 `block(...)` —— 那让
+/// 每一个带 `align != justify` 标题的文档在 `show heading` 求值时直接编译失败
+/// （`unexpected argument: align`），而 `show` 惰性求值使得不含标题的
+/// smoke test 永远发现不了。
 fn block_args(
     item: &ContentItemConfig,
     ctx: &LengthContext,
 ) -> Result<Vec<String>, PreambleError> {
-    let mut args = block_spacing_args(item, ctx)?;
+    block_spacing_args(item, ctx)
+}
+
+/// CSS `text-align` 的 `left/center/right` → Typst `set align(...)`。
+/// `justify` 不在此列：它是 `set par(justify: true)`，由 `par_args` 处理。
+fn align_set_statement(item: &ContentItemConfig) -> Option<&'static str> {
     match item.paragraph.align.as_str() {
-        "center" => args.push("align: center".to_owned()),
-        "right" => args.push("align: right".to_owned()),
-        "left" => args.push("align: left".to_owned()),
-        _ => {} // justify 由 par.justify 处理
+        "center" => Some("center"),
+        "right" => Some("right"),
+        "left" => Some("left"),
+        _ => None,
     }
-    Ok(args)
 }
 
 pub fn render_body_rules(
@@ -138,6 +149,9 @@ pub fn render_body_rules(
     let mut out = String::new();
     out.push_str(&format!("#set text({})\n", text_args(body, ctx)?.join(", ")));
     out.push_str(&format!("#set par({})\n", par_args(body, ctx)?.join(", ")));
+    if let Some(align) = align_set_statement(body) {
+        out.push_str(&format!("#set align({align})\n"));
+    }
     out.push_str(&format!(
         "#show par: set block({})\n",
         block_args(body, ctx)?.join(", ")
@@ -187,12 +201,18 @@ pub fn render_heading_rules(
         // spec §12：标题不与下文分离。段内孤行寡行仍无对等物。
         block.push("sticky: true".to_owned());
 
+        // 对齐必须是 `set align(...)`，不能进 `block(...)` 的参数表。
+        let align = align_set_statement(item)
+            .map(|a| format!("set align({a})\n  "))
+            .unwrap_or_default();
+
         // `#it.body` 丢掉了编号：`set heading(numbering:)` 生成的编号在
         // `it.body` 之外，自定义 `show heading` 必须自己拼回去。
         out.push_str(&format!(
             "#show heading.where(level: {level}): it => {{\n  \
              set text({text})\n  \
              set par({par})\n  \
+             {align}\
              block({})[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]\n\
              }}\n",
             block.join(", ")
@@ -221,18 +241,48 @@ mod tests {
     #[test]
     fn absolute_line_height_becomes_pitch_minus_one_em() {
         // 行盒钉成 1em 后：leading = 28.95pt − 16pt = 12.95pt
-        assert_eq!(line_height_to_leading("28.95pt", 16.0).unwrap(), "12.95pt");
+        assert_eq!(line_height_to_leading("28.95pt", 16.0, &ctx()).unwrap(), "12.95pt");
     }
 
     #[test]
     fn unitless_line_height_becomes_relative_leading() {
         // 1.5 倍行距 → 行盒 1em + 空隙 0.5em
-        assert_eq!(line_height_to_leading("1.5", 16.0).unwrap(), "0.5em");
+        assert_eq!(line_height_to_leading("1.5", 16.0, &ctx()).unwrap(), "0.5em");
     }
 
     #[test]
     fn single_line_height_yields_zero_leading() {
-        assert_eq!(line_height_to_leading("1", 16.0).unwrap(), "0em");
+        assert_eq!(line_height_to_leading("1", 16.0, &ctx()).unwrap(), "0em");
+    }
+
+    #[test]
+    fn percent_line_height_is_relative_to_font_size_not_content_width() {
+        // CSS `line-height: 150%` = 字号的 150%，**不是**版心宽的 150%。
+        // 曾经走 css_length_to_typst 的 `%` 分支（版心宽百分比）且 ctx 里
+        // content_width 被写死 0 → leading = 0 − 16 = −16pt → 基线距 0，整段叠死。
+        assert_eq!(line_height_to_leading("150%", 16.0, &ctx()).unwrap(), "0.5em");
+    }
+
+    #[test]
+    fn millimetre_line_height_converts_before_subtracting() {
+        // css_length_to_typst 对 mm 原样返回，直接相减等于把 10mm 当 10pt 读，
+        // 得到负 leading。10mm = 28.3465pt → leading = 12.3465pt。
+        assert_eq!(
+            line_height_to_leading("10mm", 16.0, &ctx()).unwrap(),
+            "12.3465pt"
+        );
+    }
+
+    #[test]
+    fn rem_line_height_resolves_against_root_font_size() {
+        // rem 是根字号的倍数。标题 22pt 时 1.5rem 仍是 1.5 × 16 = 24pt，
+        // 不是 1.5 × 22 —— leading = 24 − 22 = 2pt。
+        assert_eq!(line_height_to_leading("1.5rem", 22.0, &ctx()).unwrap(), "2pt");
+    }
+
+    #[test]
+    fn em_line_height_stays_relative() {
+        assert_eq!(line_height_to_leading("1.5em", 16.0, &ctx()).unwrap(), "0.5em");
     }
 
     #[test]
@@ -273,9 +323,12 @@ mod tests {
     }
 
     #[test]
-    fn center_align_emits_block_align_center_not_par() {
-        // fixture 的 h1 是 align: center。Typst 的 `set par` **不支持 align**
-        // （实测 `unexpected argument: align`），center 必须落到 block。
+    fn center_align_goes_to_set_align_not_par_or_block() {
+        // fixture 的 h1 是 align: center。Typst 的 `set par` 和 `block(...)`
+        // **都不接受 align**（各自报 `unexpected argument: align`）；水平对齐
+        // 只能是独立的 `set align(...)`。旧断言验证了 par 那半句就假定 block
+        // 接受，于是每个带标题的文档都编译失败 —— 见 engine.rs 的
+        // compile_succeeds_for_every_heading_level。
         let rule = gb_rule();
         let par = par_args(&rule.content.h1, &ctx()).unwrap();
         assert!(
@@ -288,9 +341,24 @@ mod tests {
         );
         let block = block_args(&rule.content.h1, &ctx()).unwrap();
         assert!(
-            block.iter().any(|a| a == "align: center"),
-            "block must carry align: center: {block:?}"
+            !block.iter().any(|a| a.starts_with("align")),
+            "block must not carry align: {block:?}"
         );
+        assert_eq!(align_set_statement(&rule.content.h1), Some("center"));
+
+        // 序言里落成语句形态
+        let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
+        assert!(out.contains("set align(center)"), "{out}");
+        assert!(!out.contains("align: center"), "{out}");
+    }
+
+    #[test]
+    fn justify_body_emits_no_set_align() {
+        // justify 是 `set par(justify: true)`，不该同时发 `set align`。
+        let rule = gb_rule();
+        assert_eq!(align_set_statement(&rule.content.body), None);
+        let out = render_body_rules(&rule.content.body, &ctx()).unwrap();
+        assert!(!out.contains("#set align("), "{out}");
     }
 
     #[test]
