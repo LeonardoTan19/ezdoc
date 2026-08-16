@@ -56,7 +56,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             pdf::detect_chromium,
-            pdf::export_pdf
+            pdf::export_pdf,
+            typesetting::list_fonts
         ])
         .on_page_load(|webview, payload| {
             if webview.label() == "main" && matches!(payload.event(), PageLoadEvent::Finished) {
