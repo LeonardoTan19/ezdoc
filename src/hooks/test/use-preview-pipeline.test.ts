@@ -1,42 +1,44 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, renderHook } from "@testing-library/react"
+import type { PageManifest } from "@/lib/types"
+import type { RuleConfig } from "@/engine"
 
-/**
- * 记录 parse / paginate 的调用顺序。第 4 条要保证的正是「一轮内两者各跑一次、
- * parse 在前」，顺序本身就是断言对象，所以用一个共享数组而不是各自的 mock 计数。
- */
-const calls: string[] = []
+const { trackedInvoke } = vi.hoisted(() => ({ trackedInvoke: vi.fn() }))
+vi.mock("@/lib/tauri", () => ({ trackedInvoke }))
 
-const parse = vi.fn((markdown: string) => {
-  calls.push(`parse:${markdown}`)
-  return `<p>${markdown}</p>`
-})
+// jsdom 不把 localStorage 暴露到 globalThis（与 A4Paper.test 同因）。rule-store 的
+// persist 中间件在「模块加载时」就求值 storage getter，必须在本模块任何 store 导入
+// 之前补好 mock，所以下面用动态导入。
+if (typeof globalThis.localStorage === "undefined") {
+  const backing = new Map<string, string>()
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => void backing.set(k, v),
+      removeItem: (k: string) => void backing.delete(k),
+      clear: () => backing.clear(),
+    },
+  })
+}
 
-const paginate = vi.fn(async (html: string) => {
-  calls.push(`paginate:${html}`)
-})
+const { useRuleStore } = await import("@/stores/rule-store")
+const { useDocStore } = await import("@/stores/doc-store")
 
-vi.mock("@/hooks/use-markdown", () => ({
-  useMarkdown: () => ({ parse, setOptions: vi.fn() }),
-}))
+const testRule = { name: "test", version: "1.0.0" } as unknown as RuleConfig
 
-vi.mock("@/hooks/use-paginator", () => ({
-  usePaginator: () => ({
-    paginate,
-    pages: [""],
-    pageMetas: [],
+function makeManifest(revision: number): PageManifest {
+  return {
+    revision,
     pageCount: 1,
-    currentPage: 1,
-    measureRef: { current: null },
-    schedule: vi.fn(),
-    goToPage: vi.fn(),
-    nextPage: vi.fn(),
-    previousPage: vi.fn(),
-  }),
-}))
+    pageWidthPt: 595.28,
+    pageHeightPt: 841.89,
+    pageHashes: [`h${revision}`],
+    diagnostics: [],
+  }
+}
 
 const { usePreviewPipeline } = await import("../use-preview-pipeline")
-const { useDocStore } = await import("@/stores/doc-store")
 
 /** 推进到调度器落地：窗口 + 一帧 + 微任务。 */
 async function settle(ms = 200) {
@@ -48,39 +50,40 @@ async function settle(ms = 200) {
 describe("usePreviewPipeline", () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    calls.length = 0
-    parse.mockClear()
-    // 恢复默认实现：注入耗时的用例会替换它
-    paginate.mockReset()
-    paginate.mockImplementation(async (html: string) => {
-      calls.push(`paginate:${html}`)
-    })
-    useDocStore.setState({ html: "" })
+    trackedInvoke.mockReset()
+    // 默认实现：revision 逐次递增，模拟 engine 单调 revision（spec §3）。
+    let nextRevision = 1
+    trackedInvoke.mockImplementation(async () => makeManifest(nextRevision++))
+    useDocStore.setState({ html: "", manifest: null })
+    useRuleStore.setState({ currentRule: testRule })
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it("首轮豁免防抖，一轮内 parse 在前、paginate 在后", async () => {
+  it("首轮豁免防抖，一轮只发一次 preview_compile", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("hello"))
     // 还没推进：重活不该同步落在调用栈上
-    expect(calls).toEqual([])
+    expect(trackedInvoke).not.toHaveBeenCalled()
 
     await settle()
-    expect(calls).toEqual(["parse:hello", "paginate:<p>hello</p>"])
+    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
+      markdown: "hello",
+      config: testRule,
+    })
   })
 
-  it("paginate 收到的正是本轮 parse 的产物", async () => {
+  it("manifest 写进 store", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
-    act(() => result.current.schedule("abc"))
+    act(() => result.current.schedule("doc"))
     await settle()
 
-    expect(parse).toHaveBeenCalledExactlyOnceWith("abc")
-    expect(paginate).toHaveBeenCalledExactlyOnceWith("<p>abc</p>")
+    expect(useDocStore.getState().manifest?.revision).toBe(1)
+    expect(result.current.manifest?.pageHashes).toEqual(["h1"])
   })
 
   it("非首轮是纯 trailing：窗口未满时一帧过去也不执行", async () => {
@@ -89,16 +92,18 @@ describe("usePreviewPipeline", () => {
     // 消耗掉首轮豁免
     act(() => result.current.schedule("init"))
     await settle()
-    calls.length = 0
+    trackedInvoke.mockClear()
 
     act(() => result.current.schedule("typing"))
-    // 只推进一帧的量（远小于 120ms 窗口）。leading 实现会在这里就跑完，
-    // 纯 trailing 必须继续等窗口。
+    // 只推进一帧的量。leading 实现会在这里就跑完，纯 trailing 必须继续等窗口。
     await settle(20)
-    expect(calls).toEqual([])
+    expect(trackedInvoke).not.toHaveBeenCalled()
 
     await settle(200)
-    expect(calls).toEqual(["parse:typing", "paginate:<p>typing</p>"])
+    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
+      markdown: "typing",
+      config: testRule,
+    })
   })
 
   it("窗口内的多次输入合并为一轮，取最后一次载荷", async () => {
@@ -107,89 +112,102 @@ describe("usePreviewPipeline", () => {
     // 消耗掉首轮豁免
     act(() => result.current.schedule("init"))
     await settle()
-    calls.length = 0
-    parse.mockClear()
-    paginate.mockClear()
+    trackedInvoke.mockClear()
 
     act(() => {
       result.current.schedule("a")
       result.current.schedule("ab")
       result.current.schedule("abc")
     })
-    expect(calls).toEqual([])
+    expect(trackedInvoke).not.toHaveBeenCalled()
 
     await settle()
-    expect(parse).toHaveBeenCalledExactlyOnceWith("abc")
-    expect(calls).toEqual(["parse:abc", "paginate:<p>abc</p>"])
+    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
+      markdown: "abc",
+      config: testRule,
+    })
   })
 
-  it("连打 N 次只产生一轮 parse + 一轮分页", async () => {
+  it("连打 N 次只发一轮 preview_compile", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("init"))
     await settle()
-    parse.mockClear()
-    paginate.mockClear()
+    trackedInvoke.mockClear()
 
     act(() => {
       for (let i = 0; i < 50; i += 1) result.current.schedule(`v${i}`)
     })
     await settle()
 
-    expect(parse).toHaveBeenCalledTimes(1)
-    expect(paginate).toHaveBeenCalledTimes(1)
-    expect(parse).toHaveBeenCalledWith("v49")
+    expect(trackedInvoke).toHaveBeenCalledTimes(1)
+    expect(trackedInvoke).toHaveBeenCalledWith("preview_compile", {
+      markdown: "v49",
+      config: testRule,
+    })
   })
 
-  it("html 写进 store，供导出链路按需读取", async () => {
+  it("规则未加载时跳过编译", async () => {
+    useRuleStore.setState({ currentRule: null })
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("doc"))
     await settle()
 
-    expect(useDocStore.getState().html).toBe("<p>doc</p>")
+    expect(trackedInvoke).not.toHaveBeenCalled()
   })
 
-  it("parse 抛错时不分页，且不影响后续轮次", async () => {
-    const error = new Error("boom")
+  it("IPC 失败时不写 store，且不影响后续轮次", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-    parse.mockImplementationOnce(() => {
-      throw error
-    })
+    trackedInvoke.mockRejectedValueOnce(new Error("boom"))
 
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("bad"))
     await settle()
 
-    expect(paginate).not.toHaveBeenCalled()
+    expect(useDocStore.getState().manifest).toBeNull()
     expect(consoleError).toHaveBeenCalled()
 
     // 下一轮仍能正常跑完
     act(() => result.current.schedule("good"))
     await settle()
-    expect(paginate).toHaveBeenCalledExactlyOnceWith("<p>good</p>")
+    expect(useDocStore.getState().manifest?.revision).toBe(1)
 
     consoleError.mockRestore()
+  })
+
+  it("store 拒绝过期 revision（spec §3：乱序 IPC 响应整份丢弃）", () => {
+    useDocStore.getState().updateManifest(makeManifest(2))
+    expect(useDocStore.getState().manifest?.revision).toBe(2)
+
+    // 过期响应（revision 不增）不得覆盖新结果
+    useDocStore.getState().updateManifest(makeManifest(1))
+    expect(useDocStore.getState().manifest?.revision).toBe(2)
+
+    useDocStore.getState().updateManifest(makeManifest(3))
+    expect(useDocStore.getState().manifest?.revision).toBe(3)
   })
 
   /**
    * 注入一轮的实测耗时。
    *
-   * 不在 paginate 里推进假时钟：那是在 rAF 回调内部再触发一次时钟推进，属于重入，
-   * 行为不可靠。直接控制 performance.now 的返回值，把「耗时」与「计时器机制」解耦。
+   * 不在 trackedInvoke 里推进假时钟：那是在 rAF 回调内部再触发一次时钟推进，
+   * 属于重入，行为不可靠。直接控制 performance.now 的返回值，把「耗时」与
+   * 「计时器机制」解耦。
    */
   function withRoundDuration(ms: number) {
     let nowValue = 0
     const spy = vi.spyOn(performance, "now").mockImplementation(() => nowValue)
-    paginate.mockImplementation(async (html: string) => {
-      calls.push(`paginate:${html}`)
+    let nextRevision = 1
+    trackedInvoke.mockImplementation(async () => {
       nowValue += ms
+      return makeManifest(nextRevision++)
     })
     return () => spy.mockRestore()
   }
 
-  it("窗口随实测耗时放宽", async () => {
+  it("窗口随实测耗时放宽（采样在 await 之后）", async () => {
     const restore = withRoundDuration(200)
     const { result } = renderHook(() => usePreviewPipeline())
 
@@ -197,15 +215,18 @@ describe("usePreviewPipeline", () => {
     act(() => result.current.schedule("init"))
     await settle()
     expect(result.current.getWindowMs()).toBe(300)
-    calls.length = 0
+    trackedInvoke.mockClear()
 
     act(() => result.current.schedule("next"))
     // 固定 120ms 窗口在这里就跑完了；自适应到 300ms 之后不该跑
     await settle(150)
-    expect(calls).toEqual([])
+    expect(trackedInvoke).not.toHaveBeenCalled()
 
     await settle(200)
-    expect(calls).toEqual(["parse:next", "paginate:<p>next</p>"])
+    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
+      markdown: "next",
+      config: testRule,
+    })
 
     restore()
   })
@@ -217,13 +238,16 @@ describe("usePreviewPipeline", () => {
     act(() => result.current.schedule("init"))
     await settle()
     expect(result.current.getWindowMs()).toBe(10)
-    calls.length = 0
+    trackedInvoke.mockClear()
 
     act(() => result.current.schedule("next"))
     // 下限 10ms 已经小于 rAF 的帧粒度，没法在窗口内断言「还没跑」。
     // 推进 40ms（含一帧余量）断言跑完，足以排除 120ms 默认值。
     await settle(40)
-    expect(calls).toEqual(["parse:next", "paginate:<p>next</p>"])
+    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
+      markdown: "next",
+      config: testRule,
+    })
 
     restore()
   })
@@ -233,14 +257,12 @@ describe("usePreviewPipeline", () => {
 
     act(() => result.current.schedule("init"))
     await settle()
-    parse.mockClear()
-    paginate.mockClear()
+    trackedInvoke.mockClear()
 
     act(() => result.current.schedule("dropped"))
     unmount()
     await settle()
 
-    expect(parse).not.toHaveBeenCalled()
-    expect(paginate).not.toHaveBeenCalled()
+    expect(trackedInvoke).not.toHaveBeenCalled()
   })
 })

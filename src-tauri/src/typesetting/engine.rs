@@ -21,6 +21,7 @@ pub struct Diagnostic {
 }
 
 #[derive(Debug, serde::Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct PageManifest {
     pub revision: u64,
     pub page_count: usize,

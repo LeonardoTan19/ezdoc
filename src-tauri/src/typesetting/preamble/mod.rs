@@ -47,14 +47,25 @@ fn disabled_pagination() -> PaginationConfig {
 /// 把各 render_* 聚合成一份 Typst 序言（spec §4：规则编译在 Rust）。
 pub fn generate_preamble(config: &RuleConfig) -> Result<String, PreambleError> {
     // 版心宽 = 页面宽 − 左右边距；root font size = 正文字号。都按绝对单位算
-    // pt（split_number_unit 直接解原始字符串，不经 css_length_to_typst，避免循环依赖）。
-    let pt = |s: &str| split_number_unit(s).map(|(n, _)| n);
-    let content_width_pt = pt(&config.page.dimensions.width.0)
-        .zip(pt(&config.page.margins.left.0))
-        .zip(pt(&config.page.margins.right.0))
-        .map(|((w, l), r)| w - l - r)
-        .unwrap_or(0.0);
-    let root_font_size_pt = pt(&config.content.body.style.size.0).unwrap_or(16.0);
+    // 长度 → pt 数值。**单位转换（用户实测 bug）**：之前 split_number_unit 直接取
+    // 数值不转单位，`210mm` 当 210pt 用，content_width = 210−28−26 = 156pt（应 442pt），
+    // tracking 变成 −10.43pt 每个字符压扁。mm/cm/in 转 pt；em/无单位按 root_font。
+    fn pt_of(value: &str, root_font_pt: f64) -> Option<f64> {
+        let (n, unit) = split_number_unit(value)?;
+        Some(match unit {
+            "pt" => n,
+            "mm" => n * 72.0 / 25.4,
+            "cm" => n * 72.0 / 2.54,
+            "in" => n * 72.0,
+            "em" | "" => n * root_font_pt,
+            _ => return None,
+        })
+    }
+    let root_font_size_pt = pt_of(&config.content.body.style.size.0, 16.0).unwrap_or(16.0);
+    let w = pt_of(&config.page.dimensions.width.0, root_font_size_pt).unwrap_or(0.0);
+    let ml = pt_of(&config.page.margins.left.0, root_font_size_pt).unwrap_or(0.0);
+    let mr = pt_of(&config.page.margins.right.0, root_font_size_pt).unwrap_or(0.0);
+    let content_width_pt = w - ml - mr;
     let ctx = LengthContext { root_font_size_pt, content_width_pt };
 
     let disabled = disabled_pagination();

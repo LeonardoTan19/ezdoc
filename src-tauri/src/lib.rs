@@ -1,3 +1,4 @@
+use std::sync::Mutex;
 use tauri::webview::PageLoadEvent;
 use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_opener::OpenerExt;
@@ -40,7 +41,7 @@ fn external_navigation_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -57,8 +58,19 @@ pub fn run() {
             greet,
             pdf::detect_chromium,
             pdf::export_pdf,
-            typesetting::list_fonts
-        ])
+            typesetting::list_fonts,
+            typesetting::preview_compile
+        ]);
+
+    typesetting::protocol::register_protocol(builder)
+        // Mutex<TypstEngine>：compile 是 &mut self，State::inner() 只给 &T，所以
+        // manage 的是 Mutex。preview_compile command 与 ezdoc-page:// handler 同锁。
+        // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂无文档上下文
+        // → 取进程当前目录，作为占位（world::file 只放行该目录内的资源）。
+        .manage(Mutex::new(typesetting::engine::TypstEngine::new(
+            &[],
+            std::env::current_dir().unwrap_or_default(),
+        )))
         .on_page_load(|webview, payload| {
             if webview.label() == "main" && matches!(payload.event(), PageLoadEvent::Finished) {
                 log::info!("main webview finished loading");

@@ -1,36 +1,28 @@
 import { useEffect, useRef } from "react"
 import { usePreviewPipeline } from "@/hooks/use-preview-pipeline"
-import {
-  getPaginationText,
-  getPaginationInlineStyle,
-} from "@/hooks/use-pagination-display"
 import { useRuleStore } from "@/stores/rule-store"
 import { useSettingsStore } from "@/stores/settings-store"
 
 interface A4PaperProps {
-  /** Markdown 原文。解析与分页在同一轮调度内完成，见 use-preview-pipeline。 */
+  /** Markdown 原文。编译（preview_compile IPC）在 use-preview-pipeline 内统一调度。 */
   content: string
 }
 
 /**
- * 纸张几何取自编译产物的 token，而不是写死 210mm × 297mm。
- *
- * `--page-dimension-*` 由 token-generator 经 resolvePageDimensions 产出，横向
- * 时宽高已经交换过；写死尺寸会让预览在 orientation 切到 landscape 后仍是纵向，
- * 而分页（getPageContent*Px 走同一函数）和打印（print-builder 用同两个变量）
- * 都已按横向计算，三者就此对不上。回退值是 A4 纵向，覆盖规则尚未注入的首帧。
+ * 纸张几何完全由 Typst 报告的 pageWidthPt/pageHeightPt 驱动（spec §3）：
+ * 前端按 zoom 算宽度，不再依赖 HTML 管线算出的 CSS 变量。manifest 未就绪时
+ * 没有任何页面可渲染（pageHashes 为空），预览为空白直到首轮编译返回。
  */
-const PAPER_GEOMETRY: React.CSSProperties = {
-  width: "var(--page-dimension-width, 210mm)",
-  minHeight: "var(--page-dimension-height, 297mm)",
-}
+
+/** A4 纵向兜底（pt）。有页面但 manifest 宽度字段缺失时避免 NaN 宽度。 */
+const FALLBACK_PAGE_WIDTH_PT = 595.28
+const FALLBACK_PAGE_HEIGHT_PT = 841.89
 
 export function A4Paper({ content }: A4PaperProps) {
   const compiledRule = useRuleStore((s) => s.compiledRule)
   const paginationConfig = useRuleStore((s) => s.currentRule?.pagination)
-  const paginationEnabled = paginationConfig?.enabled === true
   const previewZoom = useSettingsStore((s) => s.previewSettings.zoom)
-  const { pages, pageMetas, schedule, measureRef } = usePreviewPipeline()
+  const { manifest, schedule } = usePreviewPipeline()
   const stageRef = useRef<HTMLDivElement>(null)
 
   const drag = useRef({
@@ -41,13 +33,17 @@ export function A4Paper({ content }: A4PaperProps) {
     startTop: 0,
   })
 
-  // Preview scale is the user zoom only. The paper deliberately does NOT
-  // fit-to-width: resizing the split pane must not change the rendered size,
-  // since the preview mirrors a fixed-width printed page.
+  // 前端按 zoom 算宽度（spec §3）：<img> 宽度 = pageWidthPt × scale。
+  // 不再设 --preview-scale：CSS zoom 与显式宽度二选一，这里用显式宽度，避免双重缩放。
   const scale = previewZoom / 100
+  const pageHashes = manifest?.pageHashes ?? []
+  const pageWidthPt = manifest?.pageWidthPt ?? FALLBACK_PAGE_WIDTH_PT
+  const pageHeightPt = manifest?.pageHeightPt ?? FALLBACK_PAGE_HEIGHT_PT
+  const pageWidth = `${pageWidthPt * scale}pt`
+  const pageHeight = `${pageHeightPt * scale}pt`
 
-  // schedule 而非直接跑：重活不再落在 effect 的同步 flush 路径上，按键得以
-  // 先提交先绘制；窗口内的多次输入合并为一次 parse + 分页。
+  // schedule 而非直接跑：编译走 IPC（异步），调度器负责合并 + 防抖；规则或分页
+  // 设置变化时 effect 重跑，触发一轮新编译。
   useEffect(() => {
     schedule(content)
   }, [content, compiledRule, paginationConfig, schedule])
@@ -81,53 +77,34 @@ export function A4Paper({ content }: A4PaperProps) {
   }
 
   return (
-    <>
-      <div
-        ref={stageRef}
-        className="paper-stage h-full overflow-auto bg-muted p-6"
-        style={{ "--preview-scale": scale } as React.CSSProperties}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-      >
-        <div className="paper-stack flex flex-col items-center gap-6">
-          {pages.map((pageHtml, idx) => {
-            const meta = pageMetas[idx]
-            return (
-              <article
-                key={idx}
-                data-page-index={idx + 1}
-                className="paper-sheet preview-content relative bg-background shadow-lg"
-                style={PAPER_GEOMETRY}
-              >
-                <div dangerouslySetInnerHTML={{ __html: pageHtml }} />
-                {paginationEnabled && meta?.pagination && (
-                  <div
-                    className="paper-pagination absolute"
-                    style={getPaginationInlineStyle(meta, idx)}
-                  >
-                    {getPaginationText(meta)}
-                  </div>
-                )}
-              </article>
-            )
-          })}
-        </div>
+    <div
+      ref={stageRef}
+      className="paper-stage h-full overflow-auto bg-muted p-6"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+    >
+      <div className="paper-stack flex flex-col items-center gap-6">
+        {pageHashes.map((hash, idx) => (
+          <article
+            key={hash}
+            data-page-index={idx + 1}
+            className="paper-sheet relative bg-background shadow-lg"
+            style={{ width: pageWidth, minHeight: pageHeight }}
+          >
+            {/* SVG 字节走 ezdoc-page://N?v=hash 协议；URL 含 hash，改动只在
+                末页时前 N−1 页 URL 不变，webview 缓存命中零字节重取（spec §3）。 */}
+            <img
+              src={`ezdoc-page://${idx}?v=${hash}`}
+              alt={`page ${idx + 1}`}
+              className="preview-page block"
+              style={{ width: pageWidth, height: "auto", display: "block" }}
+            />
+          </article>
+        ))}
       </div>
-
-      <div
-        className="paper-measure pointer-events-none fixed top-0 left-[-9999px] opacity-0"
-        aria-hidden="true"
-      >
-        <article
-          className="paper-sheet"
-          style={{ width: PAPER_GEOMETRY.width }}
-        >
-          <div ref={measureRef} className="preview-content" />
-        </article>
-      </div>
-    </>
+    </div>
   )
 }
 

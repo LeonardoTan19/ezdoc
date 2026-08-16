@@ -88,14 +88,11 @@ fn par_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>
         format!("leading: {}", line_height_to_leading(&p.spacing.line_height, size_pt)?),
         format!("first-line-indent: {}", css_length_to_typst(&p.indent.0, ctx)?),
     ];
-    // CSS text-align → Typst `set par`。Typst 的 `justify` 与 `align` 是独立
-    // 参数且互斥，只发应发的那一个；其他/空值省略（默认左对齐）。
-    match p.align.as_str() {
-        "justify" => args.push("justify: true".to_owned()),
-        "center" => args.push("align: center".to_owned()),
-        "left" => args.push("align: left".to_owned()),
-        "right" => args.push("align: right".to_owned()),
-        _ => {}
+    // CSS text-align → Typst。`justify` 是 `set par` 的参数；`center/right/left`
+    // 是 `block` 的参数（Typst 的 `set par` **不支持 `align`**，见 block_args）。
+    // 实测：`set par(align: center)` 报 `unexpected argument: align`。
+    if p.align == "justify" {
+        args.push("justify: true".to_owned());
     }
     Ok(args)
 }
@@ -118,6 +115,22 @@ fn block_spacing_args(
     ])
 }
 
+/// `block` 参数 = 段间距 + 对齐。Typst 的 `align` 属于 `block`（`set par` 不支持），
+/// 所以 `center/right/left` 落在这里；`justify` 留在 `par_args` 的 `set par(justify:)`。
+fn block_args(
+    item: &ContentItemConfig,
+    ctx: &LengthContext,
+) -> Result<Vec<String>, PreambleError> {
+    let mut args = block_spacing_args(item, ctx)?;
+    match item.paragraph.align.as_str() {
+        "center" => args.push("align: center".to_owned()),
+        "right" => args.push("align: right".to_owned()),
+        "left" => args.push("align: left".to_owned()),
+        _ => {} // justify 由 par.justify 处理
+    }
+    Ok(args)
+}
+
 pub fn render_body_rules(
     body: &ContentItemConfig,
     ctx: &LengthContext,
@@ -127,7 +140,7 @@ pub fn render_body_rules(
     out.push_str(&format!("#set par({})\n", par_args(body, ctx)?.join(", ")));
     out.push_str(&format!(
         "#show par: set block({})\n",
-        block_spacing_args(body, ctx)?.join(", ")
+        block_args(body, ctx)?.join(", ")
     ));
     Ok(out)
 }
@@ -170,7 +183,7 @@ pub fn render_heading_rules(
     for (level, item) in heading_targets(content) {
         let text = text_args(item, ctx)?.join(", ");
         let par = par_args(item, ctx)?.join(", ");
-        let mut block = block_spacing_args(item, ctx)?;
+        let mut block = block_args(item, ctx)?;
         // spec §12：标题不与下文分离。段内孤行寡行仍无对等物。
         block.push("sticky: true".to_owned());
 
@@ -260,16 +273,23 @@ mod tests {
     }
 
     #[test]
-    fn center_align_emits_align_center_not_justify() {
-        // fixture 的 h1 是 align: center —— 之前只发 justify: bool，center
-        // 会静默变左对齐（内置规则 gb-t-9704 的 h1 靠它居中）。
+    fn center_align_emits_block_align_center_not_par() {
+        // fixture 的 h1 是 align: center。Typst 的 `set par` **不支持 align**
+        // （实测 `unexpected argument: align`），center 必须落到 block。
         let rule = gb_rule();
-        let args = par_args(&rule.content.h1, &ctx()).unwrap();
-        assert!(args.iter().any(|a| a == "align: center"), "{args:?}");
-        // justify 与 align 是独立参数且互斥，只发应发的那一个
+        let par = par_args(&rule.content.h1, &ctx()).unwrap();
         assert!(
-            !args.iter().any(|a| a.starts_with("justify")),
-            "justify must not coexist with align: {args:?}"
+            !par.iter().any(|a| a.starts_with("align")),
+            "set par must not carry align: {par:?}"
+        );
+        assert!(
+            !par.iter().any(|a| a.starts_with("justify")),
+            "par must not get justify for center: {par:?}"
+        );
+        let block = block_args(&rule.content.h1, &ctx()).unwrap();
+        assert!(
+            block.iter().any(|a| a == "align: center"),
+            "block must carry align: center: {block:?}"
         );
     }
 

@@ -4,6 +4,7 @@ import {
   attachFlushOnPageHide,
   createThrottledStorage,
 } from "@/lib/throttled-storage"
+import type { PageManifest } from "@/lib/types"
 
 const DOC_STORAGE_KEY = "ezdoc-document"
 
@@ -31,12 +32,16 @@ attachFlushOnPageHide(throttledStorage)
 interface DocState {
   content: string
   html: string
+  /** 最近一次被接受的 Typst 排版 manifest（null = 尚未编译成功）。 */
+  manifest: PageManifest | null
   title: string
   isDirty: boolean
   lastSaved: string | null
 
   setContent: (content: string) => void
   updateHtml: (html: string) => void
+  /** spec §3：只接受 revision 严格大于当前值的 manifest，过期 IPC 响应直接丢弃。 */
+  updateManifest: (manifest: PageManifest) => void
   setTitle: (title: string) => void
   save: () => void
   load: () => void
@@ -48,6 +53,7 @@ export const useDocStore = create<DocState>()(
     (set) => ({
       content: "",
       html: "",
+      manifest: null,
       title: "",
       isDirty: false,
       lastSaved: null,
@@ -58,6 +64,17 @@ export const useDocStore = create<DocState>()(
 
       updateHtml(html) {
         set({ html })
+      },
+
+      updateManifest(manifest) {
+        set((state) => {
+          // spec §3：revision 单调递增。IPC 响应可能乱序（前一轮未回、后一轮已
+          // 发），只有 revision 大于当前接受值的才算数，否则整份丢弃。
+          if (manifest.revision <= (state.manifest?.revision ?? 0)) {
+            return state
+          }
+          return { manifest }
+        })
       },
 
       setTitle(title) {
@@ -77,6 +94,7 @@ export const useDocStore = create<DocState>()(
         set({
           content: "",
           html: "",
+          manifest: null,
           title: "",
           isDirty: false,
           lastSaved: null,
