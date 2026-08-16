@@ -10,7 +10,7 @@ use typst::layout::{Frame, FrameItem};
 use typst_layout::PagedDocument;
 
 use super::preamble::generate_preamble;
-use super::rule::RuleConfig;
+use super::rule::{CssLength, RuleConfig};
 
 /// 一行文字的实测几何。
 struct InkLine {
@@ -19,14 +19,22 @@ struct InkLine {
     ink_top_pt: f64,
     ink_bottom_pt: f64,
     text: String,
+    // TEMP exploration: left x of the text run
+    x_pt: f64,
 }
 
 /// 递归遍历 Frame，累加偏移，收集所有 TextItem 的墨迹范围。
-fn collect_lines(frame: &Frame, offset_y: f64, out: &mut Vec<InkLine>) {
+fn collect_lines(frame: &Frame, offset_x: f64, offset_y: f64, out: &mut Vec<InkLine>) {
     for (pos, item) in frame.items() {
+        let x = offset_x + pos.x.to_pt();
         let y = offset_y + pos.y.to_pt();
         match item {
-            FrameItem::Group(g) => collect_lines(&g.frame, y + g.transform.ty.to_pt(), out),
+            FrameItem::Group(g) => collect_lines(
+                &g.frame,
+                x + g.transform.tx.to_pt(),
+                y + g.transform.ty.to_pt(),
+                out,
+            ),
             FrameItem::Text(t) => {
                 let m = t.font.metrics();
                 let size = t.size.to_pt();
@@ -37,6 +45,7 @@ fn collect_lines(frame: &Frame, offset_y: f64, out: &mut Vec<InkLine>) {
                     ink_top_pt: y - m.ascender.get() * size,
                     ink_bottom_pt: y - m.descender.get() * size,
                     text: t.text.to_string(),
+                    x_pt: x,
                 });
             }
             _ => {}
@@ -59,10 +68,15 @@ fn measure(source: &str) -> Vec<InkLine> {
         .unwrap_or_else(|e| panic!("compile must succeed: {e:?}"));
     let mut lines = Vec::new();
     for page in doc.pages() {
-        collect_lines(&page.frame, 0.0, &mut lines);
+        collect_lines(&page.frame, 0.0, 0.0, &mut lines);
     }
     lines.sort_by(|a, b| a.baseline_pt.partial_cmp(&b.baseline_pt).unwrap());
     lines
+}
+
+/// 版心左缘 = 28mm 左边距换算成 pt。
+fn left_margin_pt() -> f64 {
+    28.0 * 72.0 / 25.4
 }
 
 fn build_source(config: &RuleConfig, markdown: &str) -> String {
@@ -165,4 +179,95 @@ fn heading_renders_larger_than_body() {
         body.size_pt
     );
     assert!((heading.size_pt - 22.0).abs() < 0.01, "h1 应为 22pt，实测 {}", heading.size_pt);
+}
+
+// ─── 首行缩进 ────────────────────────────────────────────────────────────────
+//
+// Typst 0.15 的 `first-line-indent` 默认 `all: false`，段落紧跟标题/块元素时
+// （ParSituation::First/Other）首行不缩进；`block(...)` 里的行内内容根本没有
+// par situation，缩进完全失效。序言层已用 `all: true` + 标题内容包 `#par[...]`
+// 修正，下面的用例从渲染结果量墨迹位置验证（对位 v0.1 `p { text-indent }`）。
+
+/// 该字号下所有文本 run 的最小 x（同一条首行的起点，跨 run 的标题也适用）。
+fn min_x_of_size(lines: &[InkLine], size_pt: f64) -> f64 {
+    lines
+        .iter()
+        .filter(|l| (l.size_pt - size_pt).abs() < 0.01)
+        .map(|l| l.x_pt)
+        .fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn every_body_paragraph_is_indented_including_first_after_heading() {
+    // 标题后的首段（ParSituation::Other）与连续段（Consecutive）都必须缩进
+    // 2em —— 之前首段顶格，只有第二段起才缩进。
+    let config = gb_rule();
+    let doc = "## 二级标题\n\n正文第一段。\n\n正文第二段。\n";
+    let lines = measure(&build_source(&config, doc));
+    let margin = left_margin_pt();
+    let first = lines
+        .iter()
+        .find(|l| l.text.contains("正文第一段"))
+        .expect("首段必须出现");
+    let second = lines
+        .iter()
+        .find(|l| l.text.contains("正文第二段"))
+        .expect("次段必须出现");
+    assert!(
+        (first.x_pt - margin - 32.0).abs() < 0.05,
+        "标题后的首段应缩进 2em（32pt），实测 {:.2}",
+        first.x_pt - margin
+    );
+    assert!(
+        (second.x_pt - margin - 32.0).abs() < 0.05,
+        "连续段落应缩进 2em（32pt），实测 {:.2}",
+        second.x_pt - margin
+    );
+}
+
+#[test]
+fn first_paragraph_of_document_is_indented() {
+    // 文档开头第一段（ParSituation::First）同样缩进，不能顶格。
+    let config = gb_rule();
+    let doc = "文档首段观察首行缩进。\n\n文档次段。\n";
+    let lines = measure(&build_source(&config, doc));
+    let margin = left_margin_pt();
+    for l in lines.iter().filter(|l| l.size_pt > 15.0) {
+        assert!(
+            (l.x_pt - margin - 32.0).abs() < 0.05,
+            "段落 {:?} 应缩进 2em（32pt），实测 {:.2}",
+            l.text,
+            l.x_pt - margin
+        );
+    }
+}
+
+#[test]
+fn heading_paragraph_with_indent_indents_its_own_line() {
+    // `block(...)` 内容是行内内容，`set par(first-line-indent:)` 原本完全无效；
+    // 标题内容包 `#par[...]` 后，h2（indent 2em、18pt → 36pt）整行首行缩进。
+    let mut config = gb_rule();
+    config.content.h2.paragraph.indent = CssLength("2em".into());
+    let lines = measure(&build_source(&config, "## 二级标题\n\n正文。\n"));
+    let margin = left_margin_pt();
+    let heading_start = min_x_of_size(&lines, 18.0);
+    assert!(
+        (heading_start - margin - 36.0).abs() < 0.05,
+        "h2 标题行应缩进 2em（36pt），实测 {:.2}",
+        heading_start - margin
+    );
+}
+
+#[test]
+fn heading_with_zero_indent_stays_flush() {
+    // indent 为 0 的标题（fixture 的 h2 就是 0）不得因 `all: true` 被缩进。
+    let config = gb_rule();
+    let lines = measure(&build_source(&config, "## 二级标题\n\n正文。\n"));
+    let margin = left_margin_pt();
+    let heading_start = min_x_of_size(&lines, 18.0);
+    assert!(
+        (heading_start - margin).abs() < 0.05,
+        "h2（indent 0）应顶格，实测缩进 {:.2}",
+        heading_start - margin
+    );
 }

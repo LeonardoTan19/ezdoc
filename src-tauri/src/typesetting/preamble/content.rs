@@ -89,7 +89,15 @@ fn par_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>
             "leading: {}",
             line_height_to_leading(&p.spacing.line_height, size_pt, ctx)?
         ),
-        format!("first-line-indent: {}", css_length_to_typst(&p.indent.0, ctx)?),
+        // Typst 0.15 的 first-line-indent 默认 `all: false`：段落**紧跟标题/块元素**
+        // 或位于文档开头时（ParSituation::First / Other）首行不缩进，只有连续段落
+        // （Consecutive）缩进 —— 与 v0.1 的 `p { text-indent }`（每段都缩进）
+        // 不一致，正文首段和标题后的首段会顶格。`all: true` 让所有段落的
+        // 首行都缩进；amount 为 0 时（如标题 indent: 0em）本就无缩进，不受影响。
+        format!(
+            "first-line-indent: (amount: {}, all: true)",
+            css_length_to_typst(&p.indent.0, ctx)?
+        ),
     ];
     // CSS text-align → Typst。`justify` 是 `set par` 的参数；`center/right/left`
     // 是 `block` 的参数（Typst 的 `set par` **不支持 `align`**，见 block_args）。
@@ -208,12 +216,17 @@ pub fn render_heading_rules(
 
         // `#it.body` 丢掉了编号：`set heading(numbering:)` 生成的编号在
         // `it.body` 之外，自定义 `show heading` 必须自己拼回去。
+        //
+        // `block(...)` 的内容是**行内内容**（无 par 元素，布局时 par situation
+        // 为 None），`set par(first-line-indent:)` 对它完全无效 —— h2/h3/h4 的
+        // 2em 首行缩进会整行丢失（实测顶格）。把内容包进 `#par[...]` 让它成为
+        // 真正的段落，`all: true` 的 first-line-indent 才落得到首行。
         out.push_str(&format!(
             "#show heading.where(level: {level}): it => {{\n  \
              set text({text})\n  \
              set par({par})\n  \
              {align}\
-             block({})[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]\n\
+             block({})[#par[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]]\n\
              }}\n",
             block.join(", ")
         ));
