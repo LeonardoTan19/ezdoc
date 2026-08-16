@@ -88,7 +88,9 @@ export function A4Paper({ content }: A4PaperProps) {
       <div className="paper-stack flex flex-col items-center gap-6">
         {pageHashes.map((hash, idx) => (
           <article
-            key={hash}
+            // 同一 hash 的页（内容相同的两页）不能共用 React key，否则首页
+            // 外的重复页会复用同一 DOM 节点 → 多页预览错乱。key 里带页号。
+            key={`${idx}-${hash}`}
             data-page-index={idx + 1}
             className="paper-sheet relative bg-background shadow-lg"
             style={{ width: pageWidth, minHeight: pageHeight }}
