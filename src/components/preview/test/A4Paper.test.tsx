@@ -1,7 +1,19 @@
-import { beforeEach, describe, it, expect } from "vitest"
+import { beforeEach, describe, it, expect, vi } from "vitest"
 import { render } from "@testing-library/react"
 import { useDocStore } from "@/stores/doc-store"
 import type { PageManifest } from "@/lib/types"
+
+// jsdom 无 Tauri 注入（window.__TAURI_INTERNALS__）→ mock convertFileSrc 为
+// webkit 平台（非 windows/android）的官方格式：`<protocol>://localhost/<path>`。
+// 其余 core 导出保留原样（trackedInvoke 等仍走真实模块）。
+vi.mock("@tauri-apps/api/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tauri-apps/api/core")>()
+  return {
+    ...actual,
+    convertFileSrc: (filePath: string, protocol = "asset") =>
+      `${protocol}://localhost/${encodeURIComponent(filePath)}`,
+  }
+})
 
 if (typeof globalThis.localStorage === "undefined") {
   const backing = new Map<string, string>()
@@ -54,7 +66,8 @@ describe("A4Paper", () => {
 
     const img = sheet!.querySelector<HTMLImageElement>(".preview-page")
     expect(img).not.toBeNull()
-    expect(img!.getAttribute("src")).toBe("ezdoc-page://0?v=h1")
+    // 官方 convertFileSrc webkit 格式：页号在 path，host 是 localhost
+    expect(img!.getAttribute("src")).toBe("ezdoc-page://localhost/0?v=h1")
   })
 
   it("manifest 未就绪时不渲染任何页面", () => {

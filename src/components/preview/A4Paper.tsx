@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { pageUrl } from "@/lib/page-url"
 import { usePreviewPipeline } from "@/hooks/use-preview-pipeline"
 import { useRuleStore } from "@/stores/rule-store"
 import { useSettingsStore } from "@/stores/settings-store"
@@ -95,10 +96,11 @@ export function A4Paper({ content }: A4PaperProps) {
             className="paper-sheet relative bg-background shadow-lg"
             style={{ width: pageWidth, minHeight: pageHeight }}
           >
-            {/* SVG 字节走 ezdoc-page://N?v=hash 协议；URL 含 hash，改动只在
-                末页时前 N−1 页 URL 不变，webview 缓存命中零字节重取（spec §3）。 */}
+            {/* SVG 字节走 ezdoc-page:// 协议（pageUrl 内 convertFileSrc 处理
+                Windows 重写）；URL 含 hash，改动只在末页时前 N−1 页 URL 不变，
+                webview 缓存命中零字节重取（spec §3）。 */}
             <img
-              src={`ezdoc-page://${idx}?v=${hash}`}
+              src={pageUrl(idx, hash)}
               alt={`page ${idx + 1}`}
               className="preview-page block"
               style={{ width: pageWidth, height: "auto", display: "block" }}
