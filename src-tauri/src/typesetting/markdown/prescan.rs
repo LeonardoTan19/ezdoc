@@ -47,24 +47,28 @@ fn canonical_if_valid(path: &str) -> Option<String> {
 }
 
 /// path 解析（镜像 TS resolveLocalStyleTargetPath + resolveCanonicalLocalStylePath）：
-/// 1. 直接 valid → 用它；2. 别名 → target canonical；3. 含 `.` 的 key 补 `content.`
-/// （无 `.` 的不补——可能是别名，补了会误匹配）。全失败 → Err。
-fn resolve_path(key: &str, parser: &ParserConfig) -> Result<String, PrescanError> {
+/// 1. 先做安全边界：key 任一 unsafe 段（空段/`..`/UNSAFE_SET）→ Err，绝不静默跳过；
+/// 2. 直接 valid → Some；3. 别名 → target canonical；4. 含 `.` 的 key 补 `content.`。
+/// 解析全失败（safe-but-unresolvable）→ Ok(None)（静默跳过，镜像 TS 返回 null）。
+fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, PrescanError> {
     let key = key.trim();
+    if key.split('.').any(|seg| seg.is_empty() || UNSAFE_PATH_SEGMENT_SET.contains(&seg)) {
+        return Err(PrescanError::InvalidDescriptor(key.to_owned()));
+    }
     if let Some(p) = canonical_if_valid(key) {
-        return Ok(p);
+        return Ok(Some(p));
     }
     if let Some(target) = parser.local_style_aliases.get(key) {
         if let Some(p) = canonical_if_valid(target) {
-            return Ok(p);
+            return Ok(Some(p));
         }
     }
     if key.contains('.') {
         if let Some(p) = canonical_if_valid(&format!("content.{key}")) {
-            return Ok(p);
+            return Ok(Some(p));
         }
     }
-    Err(PrescanError::InvalidDescriptor(key.to_owned()))
+    Ok(None)
 }
 
 /// value 剥单/双引号（镜像 TS normalizeLocalStyleValue 的引号处理）。
@@ -96,8 +100,10 @@ fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)
         };
         let key = &segment[..sep];
         let value = &segment[sep + 1..];
-        let path = resolve_path(key, parser)?;
-        rules.push((path, strip_quotes(value)));
+        // safe-but-unresolvable → None，静默跳过该规则（容器结构保留）。
+        if let Some(path) = resolve_path(key, parser)? {
+            rules.push((path, strip_quotes(value)));
+        }
     }
     Ok(rules)
 }
@@ -319,6 +325,17 @@ mod tests {
         let segs = prescan(src, &p).unwrap();
         let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
         assert_eq!(rules, &vec![("content.body.paragraph.indent".to_owned(), "1em".to_owned())]);
+    }
+
+    #[test]
+    fn unresolvable_descriptor_is_skipped() {
+        // safe-but-unresolvable：`bodyIndent` 无别名、无 `.` → 静默跳过，容器结构保留、rules 空。
+        let src = ":::bodyIndent: 0em\n段落\n:::\n";
+        let segs = prescan(src, &parser()).unwrap();
+        assert_eq!(segs.len(), 1);
+        let Segment::Container { rules, children, .. } = &segs[0] else { panic!("expected container") };
+        assert!(rules.is_empty(), "unresolvable rule must be skipped: {rules:?}");
+        assert_eq!(children.len(), 1);
     }
 
     #[test]
