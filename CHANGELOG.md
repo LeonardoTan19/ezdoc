@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-08-16
+
+### Added
+
+- **typesetting:** unify PDF export onto the Typst pipeline (a29273e)
+
+### Commits
+
+- a29273e feat(typesetting): unify PDF export onto the Typst pipeline
+
 ## [0.2.1] - 2026-08-16
 
 ### Fixed
@@ -228,7 +238,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.4...v0.1.5
