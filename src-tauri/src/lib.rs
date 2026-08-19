@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::Arc;
 use tauri::webview::PageLoadEvent;
 use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_opener::OpenerExt;
@@ -63,12 +63,12 @@ pub fn run() {
         ]);
 
     protocol::register_protocol(builder)
-        // Mutex<TypstEngine>：compile 是 &mut self，State 只给 &T，故 manage 用
-        // Mutex，preview_compile 与 ezdoc-page:// handler 同锁。font_dirs 暂无
-        // 配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
-        // `new` 立即返回：系统字体扫描（~27s debug）在后台线程跑，同步扫描
-        // 会堵住窗口创建（整条 Builder 链在事件循环之前）。
-        .manage(Mutex::new(typesetting::engine::TypstEngine::new(
+        // TypstEngine 使用 `Arc<FontStore>` + per-request world，compile 是
+        // `&self`，因此直接 manage `Arc<TypstEngine>` 即可并发调用，不再用
+        // Mutex 串行化。font_dirs 暂无配置入口 → 空（系统字体兜底）；
+        // document_dir 暂取进程目录作占位。`new` 立即返回：系统字体扫描
+        // （~27s debug）在后台线程跑，同步扫描会堵住窗口创建。
+        .manage(Arc::new(typesetting::engine::TypstEngine::new(
             &[],
             std::env::current_dir().unwrap_or_default(),
         )))

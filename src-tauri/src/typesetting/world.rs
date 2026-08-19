@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
@@ -18,13 +19,13 @@ use super::fonts;
 pub struct EzdocWorld {
     pub library: LazyHash<Library>,
     pub book: LazyHash<FontBook>,
-    font_store: FontStore, // typst-kit 懒加载（P3：不预建 Vec<Font>）
+    font_store: Arc<FontStore>, // typst-kit 懒加载（P3：不预建 Vec<Font>），跨编译共享
     pub source: Source,    // main 是内存中的 markdown，不走文件
     pub document_dir: PathBuf,
 }
 
 impl EzdocWorld {
-    pub fn new(markdown: &str, font_store: FontStore, document_dir: PathBuf) -> Self {
+    pub fn new(markdown: &str, font_store: Arc<FontStore>, document_dir: PathBuf) -> Self {
         let vpath = VirtualPath::new("main.typ").expect("valid virtual path");
         let id = RootedPath::new(VirtualRoot::Project, vpath).intern();
         let book = font_store.book().clone(); // 已是 LazyHash<FontBook>，元数据 Clone 便宜
@@ -44,7 +45,7 @@ impl EzdocWorld {
 
     #[cfg(test)]
     pub fn new_for_test(markdown: &str, font_dirs: Vec<PathBuf>, document_dir: PathBuf) -> Self {
-        Self::new(markdown, fonts::load_font_store(&font_dirs), document_dir)
+        Self::new(markdown, Arc::new(fonts::load_font_store(&font_dirs)), document_dir)
     }
 }
 

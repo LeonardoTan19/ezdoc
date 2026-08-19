@@ -11,8 +11,6 @@ use super::preamble::page::PreambleError;
 
 #[derive(Debug)]
 pub enum TypesettingError {
-    /// 引擎锁不可用（当前 Tauri 单例 Mutex 被污染等）。
-    Lock(String),
     Preamble(PreambleError),
     Emit(EmitError),
     Compile(String),
@@ -23,7 +21,6 @@ pub enum TypesettingError {
 impl fmt::Display for TypesettingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Lock(e) => write!(f, "engine lock: {e}"),
             Self::Preamble(e) => write!(f, "preamble: {e}"),
             Self::Emit(e) => write!(f, "emit: {e:?}"),
             Self::Compile(e) => write!(f, "compile: {e}"),

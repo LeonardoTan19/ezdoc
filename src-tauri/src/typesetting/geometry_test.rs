@@ -61,7 +61,11 @@ fn gb_rule() -> RuleConfig {
 /// 编译源码并收集所有行，按基线排序。
 fn measure(source: &str) -> Vec<InkLine> {
     let font_store = super::fonts::load_font_store(&[]);
-    let mut world = super::world::EzdocWorld::new("", font_store, PathBuf::from("/tmp"));
+    let mut world = super::world::EzdocWorld::new(
+        "",
+        std::sync::Arc::new(font_store),
+        PathBuf::from("/tmp"),
+    );
     world.set_source(source);
     let doc: PagedDocument = typst::compile(&world)
         .output
@@ -380,7 +384,11 @@ fn title_before_spacing_survives_page_break() {
     let long = "正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行。\n\n".repeat(6);
     let src = build_source(&config, &format!("{long}# 标题\n\n正文第二段。\n"));
     let font_store = super::fonts::load_font_store(&[]);
-    let mut world = super::world::EzdocWorld::new("", font_store, PathBuf::from("/tmp"));
+    let mut world = super::world::EzdocWorld::new(
+        "",
+        std::sync::Arc::new(font_store),
+        PathBuf::from("/tmp"),
+    );
     world.set_source(&src);
     let doc: PagedDocument = typst::compile(&world)
         .output

@@ -1,8 +1,7 @@
 //! 排版核心的纯 Rust 服务入口。
 //!
 //! 这里不依赖 Tauri，Tauri command、CLI、未来 server 都通过这一层调用。
-//! 目前 engine 仍是 `&mut self` 的单例模型；后续改成 `Arc<FontStore>` +
-//! per-request world 后，这一层的签名可以平滑升级为 `&self` 并发版本。
+//! engine 已改为 `&self` + `Arc<FontStore>` + per-request world 的并发模型。
 
 use std::path::Path;
 
@@ -13,7 +12,7 @@ use super::rule::RuleConfig;
 
 /// Markdown + 规则配置 → 完整 Typst 源码。
 pub fn build_source(
-    engine: &mut TypstEngine,
+    engine: &TypstEngine,
     markdown: &str,
     config: &RuleConfig,
 ) -> Result<String, TypesettingError> {
@@ -22,7 +21,7 @@ pub fn build_source(
 
 /// 编译预览：与 `preview_compile` command 使用同一条管线。
 pub fn compile_preview(
-    engine: &mut TypstEngine,
+    engine: &TypstEngine,
     markdown: &str,
     config: &RuleConfig,
 ) -> Result<PageManifest, TypesettingError> {
@@ -32,7 +31,7 @@ pub fn compile_preview(
 
 /// 生成 PDF 字节，不写盘。
 pub fn render_pdf(
-    engine: &mut TypstEngine,
+    engine: &TypstEngine,
     markdown: &str,
     config: &RuleConfig,
 ) -> Result<Vec<u8>, TypesettingError> {
@@ -44,7 +43,7 @@ pub fn render_pdf(
 
 /// 导出 PDF 到指定路径。
 pub fn export_pdf(
-    engine: &mut TypstEngine,
+    engine: &TypstEngine,
     markdown: &str,
     config: &RuleConfig,
     output_path: &Path,
@@ -56,7 +55,7 @@ pub fn export_pdf(
 
 /// 查询字体是否可用。
 pub fn lookup_fonts(
-    engine: &mut TypstEngine,
+    engine: &TypstEngine,
     names: &[String],
 ) -> Result<Vec<FontLookup>, TypesettingError> {
     Ok(engine.lookup_fonts(names)?)

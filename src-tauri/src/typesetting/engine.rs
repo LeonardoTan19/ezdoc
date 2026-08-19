@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread::JoinHandle;
 use typst::diag::{SourceDiagnostic, Warned};
 use typst::syntax::DiagSpanKind;
@@ -57,20 +59,20 @@ impl From<super::markdown::emit::EmitError> for EngineError {
 }
 
 pub struct TypstEngine {
-    /// 首次编译时才建。建它需要 FontStore，而全量字体扫描实测 ~27s（debug，
-    /// 706 family / ~1160 face —— typst-kit 对每个 face 都 `with_face_data`
-    /// 读全字节 + 解析，最后 `collect()`，没有任何懒惰）。所以扫描挪到后台线程。
-    world: Option<EzdocWorld>,
+    /// 已就绪的共享字体库。首次编译前由 `ensure_fonts` 填充。
+    font_store: OnceLock<Arc<FontStore>>,
     /// 后台扫描句柄，首次编译前 join。
-    pending_fonts: Option<JoinHandle<FontStore>>,
+    pending_fonts: Mutex<Option<JoinHandle<Arc<FontStore>>>>,
     font_dirs: Vec<PathBuf>,
     document_dir: PathBuf,
-    revision: u64,
-    svg_cache: HashMap<(usize, String), Vec<u8>>,
+    /// 单调递增 revision，供前端丢弃过期 manifest。
+    revision: AtomicU64,
+    /// 逐页 SVG 缓存：只读请求走 RwLock，编译线程并发写入时用 extend 合入。
+    svg_cache: RwLock<HashMap<(usize, String), Vec<u8>>>,
     /// 规则 → 序言缓存（键 = 配置指纹）。规则在预览期间几乎不变，
     /// 而每次按键都会重跑 generate_preamble；指纹相同就跳过，后端自己
     /// 判断配置是否变化，不信任调用方递增的 epoch。
-    preamble_cache: Option<(String, String)>,
+    preamble_cache: Mutex<Option<(String, String)>>,
 }
 
 impl TypstEngine {
@@ -79,59 +81,72 @@ impl TypstEngine {
     pub fn new(font_dirs: &[PathBuf], document_dir: PathBuf) -> Self {
         let dirs = font_dirs.to_vec();
         let scan_dirs = dirs.clone();
-        let pending_fonts = Some(std::thread::spawn(move || fonts::load_font_store(&scan_dirs)));
+        let pending_fonts = Some(std::thread::spawn(move || {
+            Arc::new(fonts::load_font_store(&scan_dirs))
+        }));
         Self {
-            world: None,
-            pending_fonts,
+            font_store: OnceLock::new(),
+            pending_fonts: Mutex::new(pending_fonts),
             font_dirs: dirs,
             document_dir,
-            revision: 0,
-            svg_cache: HashMap::new(),
-            preamble_cache: None,
+            revision: AtomicU64::new(0),
+            svg_cache: RwLock::new(HashMap::new()),
+            preamble_cache: Mutex::new(None),
         }
     }
 
-    /// 取 world，必要时先 join 后台字体扫描。
-    fn world_mut(&mut self) -> Result<&mut EzdocWorld, EngineError> {
-        if self.world.is_none() {
-            let store = match self.pending_fonts.take() {
-                Some(handle) => handle.join().map_err(|_| EngineError::FontScan)?,
-                // 句柄已取走却没建成 world：上一次 join panic 过，就地重扫。
-                None => fonts::load_font_store(&self.font_dirs),
-            };
-            self.world = Some(EzdocWorld::new("", store, self.document_dir.clone()));
+    /// 确保字体库就绪，返回共享 `Arc<FontStore>`。可被多线程并发调用：
+    /// 只有一个线程负责 join，其余线程等待 `OnceLock` 填充。
+    fn ensure_fonts(&self) -> Result<Arc<FontStore>, EngineError> {
+        if let Some(store) = self.font_store.get() {
+            return Ok(store.clone());
         }
-        Ok(self.world.as_mut().expect("world initialised just above"))
+
+        let handle = {
+            let mut pending = self.pending_fonts.lock().map_err(|_| EngineError::FontScan)?;
+            pending.take()
+        };
+        let store = match handle {
+            Some(handle) => handle.join().map_err(|_| EngineError::FontScan)?,
+            // 句柄已取走却没填充 OnceLock：上一次 join panic 过，就地重扫。
+            None => Arc::new(fonts::load_font_store(&self.font_dirs)),
+        };
+        let _ = self.font_store.set(store.clone());
+        Ok(store)
     }
 
     /// 规则声明的字体名在本机找不找得到。复用常驻 FontStore —— 曾经每次调用都
     /// 全量重扫一遍（~27s/次）。
-    pub fn lookup_fonts(&mut self, names: &[String]) -> Result<Vec<fonts::FontLookup>, EngineError> {
-        let world = self.world_mut()?;
-        Ok(fonts::lookup_in_book(&world.book, names))
+    pub fn lookup_fonts(&self, names: &[String]) -> Result<Vec<fonts::FontLookup>, EngineError> {
+        let store = self.ensure_fonts()?;
+        Ok(fonts::lookup_in_book(store.book(), names))
     }
 
     /// 规则 → 序言，按配置指纹缓存。配置内容没变就复用，变了重新生成；
     /// 指纹由 `serde_json::to_string(config)` 计算，避免前端漏传/错传 epoch。
     pub fn preamble_for(
-        &mut self,
+        &self,
         config: &crate::typesetting::rule::RuleConfig,
     ) -> Result<String, PreambleError> {
         let fingerprint = config_fingerprint(config);
-        if let Some((cached_fingerprint, cached)) = &self.preamble_cache {
-            if *cached_fingerprint == fingerprint {
-                return Ok(cached.clone());
+        {
+            let cache = self.preamble_cache.lock().expect("preamble cache poisoned");
+            if let Some((cached_fingerprint, cached)) = &*cache {
+                if *cached_fingerprint == fingerprint {
+                    return Ok(cached.clone());
+                }
             }
         }
         let preamble = generate_preamble(config)?;
-        self.preamble_cache = Some((fingerprint, preamble.clone()));
+        let mut cache = self.preamble_cache.lock().expect("preamble cache poisoned");
+        *cache = Some((fingerprint, preamble.clone()));
         Ok(preamble)
     }
 
     /// Markdown + 规则配置 → 完整 Typst 源码（序言 + 正文）。
     /// 预览与 PDF 导出共用同一入口，避免两处重复拼装。
     pub fn build_source(
-        &mut self,
+        &self,
         markdown: &str,
         config: &crate::typesetting::rule::RuleConfig,
     ) -> Result<String, EngineError> {
@@ -148,18 +163,19 @@ impl TypstEngine {
     /// 编译整份源码（序言 + 正文）→ PagedDocument + 警告。预览与 PDF 导出
     /// 共用此入口，导出直接走 typst_pdf，不进 SVG 缓存。
     pub fn compile_document(
-        &mut self,
+        &self,
         source: &str,
     ) -> Result<(PagedDocument, Vec<SourceDiagnostic>), EngineError> {
-        let world = self.world_mut()?;
+        let store = self.ensure_fonts()?;
+        let mut world = EzdocWorld::new("", store, self.document_dir.clone());
         world.set_source(source);
-        let Warned { output, warnings } = typst::compile::<PagedDocument>(world);
+        let Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
         let doc: PagedDocument = output.map_err(|e| EngineError::Compile(format!("{e:?}")))?;
         Ok((doc, warnings.to_vec()))
     }
 
     /// 编译整份源码（已含序言 + 正文）→ manifest；逐页 SVG 进缓存。
-    pub fn compile(&mut self, source: &str) -> Result<PageManifest, EngineError> {
+    pub fn compile(&self, source: &str) -> Result<PageManifest, EngineError> {
         let (doc, warnings) = self.compile_document(source)?;
 
         // findings §3.1：PagedDocument::pages() 是方法；Page 持有 pub `frame` 字段。
@@ -175,7 +191,7 @@ impl TypstEngine {
             page_hashes.push(hash);
         }
 
-        self.revision += 1;
+        let revision = self.revision.fetch_add(1, Ordering::Relaxed) + 1;
         let diagnostics = warnings
             .iter()
             .map(|w| {
@@ -193,9 +209,13 @@ impl TypstEngine {
             })
             .collect();
 
-        self.svg_cache = svg_cache;
+        // 并发编译时只合入新页，不整表替换，避免旧编译覆盖新 manifest 的缓存。
+        self.svg_cache
+            .write()
+            .expect("svg cache poisoned")
+            .extend(svg_cache);
         Ok(PageManifest {
-            revision: self.revision,
+            revision,
             page_count: doc.pages().len(),
             page_width_pt: width_pt,
             page_height_pt: height_pt,
@@ -204,9 +224,13 @@ impl TypstEngine {
         })
     }
 
-    /// protocol handler 从缓存取 SVG 字节。
-    pub fn svg_for(&self, page: usize, hash: &str) -> Option<&[u8]> {
-        self.svg_cache.get(&(page, hash.to_owned())).map(|v| v.as_slice())
+    /// protocol handler 从缓存取 SVG 字节。返回克隆以避开 RwLock 生命周期。
+    pub fn svg_for(&self, page: usize, hash: &str) -> Option<Vec<u8>> {
+        self.svg_cache
+            .read()
+            .ok()?
+            .get(&(page, hash.to_owned()))
+            .cloned()
     }
 }
 
@@ -244,7 +268,7 @@ mod tests {
         let preamble = generate_preamble(&config).unwrap();
         let body = r#"正文段落测试"#;
         let source = format!("{preamble}\n{body}");
-        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let manifest = engine.compile(&source).unwrap();
         assert!(manifest.page_count >= 1, "at least one page");
         assert_eq!(manifest.revision, 1);
@@ -274,7 +298,7 @@ mod tests {
         let body = "# 一级\n\n## 二级\n\n### 三级\n\n#### 四级\n\n正文\n";
         let emitted = crate::typesetting::markdown::emit::emit(&body, &config.parser).unwrap();
         let source = format!("{preamble}\n{emitted}");
-        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let manifest = engine
             .compile(&source)
             .unwrap_or_else(|e| panic!("headings must compile: {e:?}"));
@@ -283,7 +307,7 @@ mod tests {
 
     #[test]
     fn svg_for_returns_cached_bytes() {
-        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let source = "#set page(width: 100mm, height: 50mm)\n正文\n".to_owned();
         let manifest = engine.compile(&source).unwrap();
         let hash = manifest.page_hashes[0].clone();
@@ -295,7 +319,7 @@ mod tests {
     #[test]
     fn compile_document_exports_valid_pdf() {
         // PDF 导出回归：与预览同入口，typst_pdf 产出 %PDF- 头。
-        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let source = "#set page(width: 100mm, height: 50mm)\n正文段落\n".to_owned();
         let (doc, _warnings) = engine.compile_document(&source).unwrap();
         let bytes = typst_pdf::pdf(&doc, &typst_pdf::PdfOptions::default())
@@ -307,7 +331,7 @@ mod tests {
     #[test]
     fn preamble_for_is_keyed_by_config_fingerprint() {
         let config = gb_rule();
-        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let first = engine.preamble_for(&config).unwrap();
         // 相同配置：直接命中缓存，不重复生成。
         assert_eq!(engine.preamble_for(&config).unwrap(), first);

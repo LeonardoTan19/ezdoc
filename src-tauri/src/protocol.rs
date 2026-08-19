@@ -3,10 +3,12 @@
 //! URL 形如 `ezdoc-page://<page>?v=<hash>`。webview 按 URL 缓存（spec §3）：
 //! 改动只在末页时，前 N−1 页 URL 不变 → 零字节重取。
 
+use std::sync::Arc;
+
 use tauri::Manager;
 
-/// 注册 `ezdoc-page://` 协议。handler 与 preview_compile 共用同一把锁：
-/// `Mutex<TypstEngine>`（见 commands.rs 的 preview_compile command 说明）。
+/// 注册 `ezdoc-page://` 协议。handler 直接读共享引擎的 SVG 缓存，
+/// 不与编译操作串行。
 pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.register_uri_scheme_protocol("ezdoc-page", |ctx, request| {
         // URL 形如 ezdoc-page://0?v=<hash>。页号在 authority（host），不在 path：
@@ -29,24 +31,14 @@ pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             .map(|(_, v)| v.to_owned())
             .unwrap_or_default();
 
-        // 与 preview_compile 同锁：Mutex<TypstEngine>（见 command 的 Mutex 说明）。
         let engine = ctx
             .app_handle()
-            .state::<std::sync::Mutex<crate::typesetting::engine::TypstEngine>>();
-        let engine = match engine.lock() {
-            Ok(guard) => guard,
-            Err(_) => {
-                return tauri::http::Response::builder()
-                    .status(503)
-                    .body(Vec::new())
-                    .unwrap_or_default()
-            }
-        };
+            .state::<Arc<crate::typesetting::engine::TypstEngine>>();
         match engine.svg_for(page, &hash) {
             Some(bytes) => tauri::http::Response::builder()
                 .status(200)
                 .header("Content-Type", "image/svg+xml")
-                .body(bytes.to_vec())
+                .body(bytes)
                 .unwrap_or_default(),
             None => tauri::http::Response::builder()
                 .status(404)
