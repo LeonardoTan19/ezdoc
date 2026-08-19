@@ -25,12 +25,9 @@ pub fn preview_compile(
     preamble_epoch: u64,
 ) -> Result<engine::PageManifest, String> {
     let mut engine = state.lock().map_err(|e| format!("engine lock: {e}"))?;
-    let preamble = engine
-        .preamble_for(&config, preamble_epoch)
-        .map_err(|e| format!("preamble: {e:?}"))?;
-    let body = crate::typesetting::markdown::emit::emit(&markdown, &config.parser)
-        .map_err(|e| format!("emit: {e:?}"))?;
-    let source = format!("{preamble}\n{body}");
+    let source = engine
+        .build_source(&markdown, &config, preamble_epoch)
+        .map_err(|e| format!("source: {e:?}"))?;
     engine.compile(&source).map_err(|e| format!("compile: {e:?}"))
 }
 
@@ -61,12 +58,9 @@ pub fn export_pdf(
     let mut engine = state
         .lock()
         .map_err(|e| format!("COMPILE_FAILED: engine lock {e}"))?;
-    let preamble = engine
-        .preamble_for(&config, preamble_epoch)
-        .map_err(|e| format!("COMPILE_FAILED: preamble {e:?}"))?;
-    let body = crate::typesetting::markdown::emit::emit(&markdown, &config.parser)
-        .map_err(|e| format!("COMPILE_FAILED: emit {e:?}"))?;
-    let source = format!("{preamble}\n{body}");
+    let source = engine
+        .build_source(&markdown, &config, preamble_epoch)
+        .map_err(|e| format!("COMPILE_FAILED: source {e:?}"))?;
     let (doc, _warnings) = engine
         .compile_document(&source)
         .map_err(|e| format!("COMPILE_FAILED: {e:?}"))?;

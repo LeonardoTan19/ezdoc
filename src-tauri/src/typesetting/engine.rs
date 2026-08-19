@@ -44,6 +44,18 @@ pub enum EngineError {
     FontScan,
 }
 
+impl From<PreambleError> for EngineError {
+    fn from(e: PreambleError) -> Self {
+        Self::Preamble(e)
+    }
+}
+
+impl From<super::markdown::emit::EmitError> for EngineError {
+    fn from(e: super::markdown::emit::EmitError) -> Self {
+        Self::Emit(e)
+    }
+}
+
 pub struct TypstEngine {
     /// 首次编译时才建。建它需要 FontStore，而全量字体扫描实测 ~27s（debug，
     /// 706 family / ~1160 face —— typst-kit 对每个 face 都 `with_face_data`
@@ -114,6 +126,19 @@ impl TypstEngine {
         let preamble = generate_preamble(config)?;
         self.preamble_cache = Some((epoch, preamble.clone()));
         Ok(preamble)
+    }
+
+    /// Markdown + 规则配置 → 完整 Typst 源码（序言 + 正文）。
+    /// 预览与 PDF 导出共用同一入口，避免两处重复拼装。
+    pub fn build_source(
+        &mut self,
+        markdown: &str,
+        config: &crate::typesetting::rule::RuleConfig,
+        epoch: u64,
+    ) -> Result<String, EngineError> {
+        let preamble = self.preamble_for(config, epoch)?;
+        let body = super::markdown::emit::emit(markdown, &config.parser)?;
+        Ok(format!("{preamble}\n{body}"))
     }
 
     #[cfg(test)]
