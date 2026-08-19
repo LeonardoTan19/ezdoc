@@ -73,7 +73,6 @@ describe("usePreviewPipeline", () => {
     expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
       markdown: "hello",
       config: testRule,
-      preambleEpoch: 0,
     })
   })
 
@@ -104,7 +103,6 @@ describe("usePreviewPipeline", () => {
     expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
       markdown: "typing",
       config: testRule,
-      preambleEpoch: 0,
     })
   })
 
@@ -127,7 +125,6 @@ describe("usePreviewPipeline", () => {
     expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
       markdown: "abc",
       config: testRule,
-      preambleEpoch: 0,
     })
   })
 
@@ -147,7 +144,6 @@ describe("usePreviewPipeline", () => {
     expect(trackedInvoke).toHaveBeenCalledWith("preview_compile", {
       markdown: "v49",
       config: testRule,
-      preambleEpoch: 0,
     })
   })
 
@@ -230,7 +226,6 @@ describe("usePreviewPipeline", () => {
     expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
       markdown: "next",
       config: testRule,
-      preambleEpoch: 0,
     })
 
     restore()
@@ -252,7 +247,6 @@ describe("usePreviewPipeline", () => {
     expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
       markdown: "next",
       config: testRule,
-      preambleEpoch: 0,
     })
 
     restore()

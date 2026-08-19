@@ -58,7 +58,6 @@ export function usePreviewPipeline(options: AdaptiveWindowOptions = {}) {
       void trackedInvoke<PageManifest>("preview_compile", {
         markdown,
         config: rule,
-        preambleEpoch: useRuleStore.getState().preambleEpoch,
       })
         .then((compiled) => {
           // 采样放 await 之后：窗口 = 实测 1.5 倍，覆盖 IPC 往返 + 编译耗时。

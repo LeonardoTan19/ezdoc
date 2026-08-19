@@ -51,13 +51,12 @@ pub fn preview_compile(
     state: tauri::State<Mutex<engine::TypstEngine>>,
     markdown: String,
     config: crate::typesetting::rule::RuleConfig,
-    preamble_epoch: u64,
 ) -> Result<engine::PageManifest, CommandError> {
     let mut engine = state.lock().map_err(|e| {
         CommandError::from(error::TypesettingError::Lock(format!("engine lock: {e}")))
     })?;
     let source = engine
-        .build_source(&markdown, &config, preamble_epoch)
+        .build_source(&markdown, &config)
         .map_err(error::TypesettingError::from)?;
     let manifest = engine
         .compile(&source)
@@ -89,14 +88,13 @@ pub fn export_pdf(
     state: tauri::State<Mutex<engine::TypstEngine>>,
     markdown: String,
     config: crate::typesetting::rule::RuleConfig,
-    preamble_epoch: u64,
     output_path: String,
 ) -> Result<ExportPdfResult, CommandError> {
     let mut engine = state.lock().map_err(|e| {
         CommandError::from(error::TypesettingError::Lock(format!("engine lock: {e}")))
     })?;
     let source = engine
-        .build_source(&markdown, &config, preamble_epoch)
+        .build_source(&markdown, &config)
         .map_err(error::TypesettingError::from)?;
     let (doc, _warnings) = engine
         .compile_document(&source)

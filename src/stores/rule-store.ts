@@ -75,7 +75,6 @@ interface RuleState {
   compiledRule: CompiledRule | null
   customStyles: Record<string, string>
   host: HostSelectors
-  preambleEpoch: number
 
   loadRule: (rule: RuleConfig) => void
   saveRule: (rule: RuleConfig) => ValidationResult
@@ -96,7 +95,6 @@ export const useRuleStore = create<RuleState>()(
       compiledRule: null,
       customStyles: {},
       host: DEFAULT_HOST,
-      preambleEpoch: 0,
 
       loadRule(rule) {
         const validation = validateRule(rule)
@@ -108,7 +106,6 @@ export const useRuleStore = create<RuleState>()(
           currentRule: rule,
           compiledRule: compiled,
           ruleOrigin: classifyOrigin(rule),
-          preambleEpoch: get().preambleEpoch + 1,
         })
       },
 
@@ -127,7 +124,6 @@ export const useRuleStore = create<RuleState>()(
             currentRule: rule,
             compiledRule: compiled,
             ruleOrigin: classifyOrigin(rule),
-            preambleEpoch: get().preambleEpoch + 1,
           })
         }
         return validation

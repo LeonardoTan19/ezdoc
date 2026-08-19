@@ -67,10 +67,10 @@ pub struct TypstEngine {
     document_dir: PathBuf,
     revision: u64,
     svg_cache: HashMap<(usize, String), Vec<u8>>,
-    /// 规则 → 序言缓存（键 = 前端 preamble epoch）。规则在预览期间几乎不变，
-    /// 而每次按键都会重跑 generate_preamble；epoch 相同就跳过，后端不做
-    /// 配置比对（配置变更只会由前端发起并递增 epoch）。
-    preamble_cache: Option<(u64, String)>,
+    /// 规则 → 序言缓存（键 = 配置指纹）。规则在预览期间几乎不变，
+    /// 而每次按键都会重跑 generate_preamble；指纹相同就跳过，后端自己
+    /// 判断配置是否变化，不信任调用方递增的 epoch。
+    preamble_cache: Option<(String, String)>,
 }
 
 impl TypstEngine {
@@ -111,20 +111,20 @@ impl TypstEngine {
         Ok(fonts::lookup_in_book(&world.book, names))
     }
 
-    /// 规则 → 序言，按 `epoch` 缓存：初次载入或规则变更时递增，内容编辑沿用。
-    /// epoch 相同返回缓存；后端不做配置比对，前端负责变更时递增 epoch。
+    /// 规则 → 序言，按配置指纹缓存。配置内容没变就复用，变了重新生成；
+    /// 指纹由 `serde_json::to_string(config)` 计算，避免前端漏传/错传 epoch。
     pub fn preamble_for(
         &mut self,
         config: &crate::typesetting::rule::RuleConfig,
-        epoch: u64,
     ) -> Result<String, PreambleError> {
-        if let Some((cached_epoch, cached)) = &self.preamble_cache {
-            if *cached_epoch == epoch {
+        let fingerprint = config_fingerprint(config);
+        if let Some((cached_fingerprint, cached)) = &self.preamble_cache {
+            if *cached_fingerprint == fingerprint {
                 return Ok(cached.clone());
             }
         }
         let preamble = generate_preamble(config)?;
-        self.preamble_cache = Some((epoch, preamble.clone()));
+        self.preamble_cache = Some((fingerprint, preamble.clone()));
         Ok(preamble)
     }
 
@@ -134,9 +134,8 @@ impl TypstEngine {
         &mut self,
         markdown: &str,
         config: &crate::typesetting::rule::RuleConfig,
-        epoch: u64,
     ) -> Result<String, EngineError> {
-        let preamble = self.preamble_for(config, epoch)?;
+        let preamble = self.preamble_for(config)?;
         let body = super::markdown::emit::emit(markdown, &config.parser)?;
         Ok(format!("{preamble}\n{body}"))
     }
@@ -209,6 +208,12 @@ impl TypstEngine {
     pub fn svg_for(&self, page: usize, hash: &str) -> Option<&[u8]> {
         self.svg_cache.get(&(page, hash.to_owned())).map(|v| v.as_slice())
     }
+}
+
+/// 计算规则配置的缓存指纹。
+/// 使用完整 JSON 串：结构字段有序、BTreeMap 有序，同一配置序列化结果稳定。
+fn config_fingerprint(config: &crate::typesetting::rule::RuleConfig) -> String {
+    serde_json::to_string(config).unwrap_or_default()
 }
 
 fn hash_svg(svg: &str) -> String {
@@ -300,20 +305,19 @@ mod tests {
     }
 
     #[test]
-    fn preamble_for_is_gated_by_epoch() {
+    fn preamble_for_is_keyed_by_config_fingerprint() {
         let config = gb_rule();
         let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
-        let first = engine.preamble_for(&config, 1).unwrap();
-        // 同 epoch 命中缓存：即使传入一个不同的 config 对象（前端未声明规则
-        // 变更，只是照常把 currentRule 传来）也复用，不做配置比对。
+        let first = engine.preamble_for(&config).unwrap();
+        // 相同配置：直接命中缓存，不重复生成。
+        assert_eq!(engine.preamble_for(&config).unwrap(), first);
+        // 配置变化：即使没有外部 epoch，也必须重新生成。
         let mut different = config.clone();
         different.content.body.style.size = crate::typesetting::rule::CssLength("18pt".into());
-        assert_eq!(engine.preamble_for(&different, 1).unwrap(), first);
-        // epoch 递增（前端规则变更）→ 用新 config 重生成。
-        let second = engine.preamble_for(&different, 2).unwrap();
-        assert_ne!(first, second, "epoch bump must regenerate preamble");
+        let second = engine.preamble_for(&different).unwrap();
+        assert_ne!(first, second, "config change must regenerate preamble");
         assert!(second.contains("size: 18pt"), "{second}");
-        // 重生成后同 epoch 再次命中。
-        assert_eq!(engine.preamble_for(&different, 2).unwrap(), second);
+        // 新配置再次命中自己的缓存。
+        assert_eq!(engine.preamble_for(&different).unwrap(), second);
     }
 }
