@@ -4,6 +4,7 @@ version = "0.2.2"
 description = "A Tauri App"
 authors = ["LeonardoTan19"]
 edition = "2021"
+default-run = "tauri-native"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
