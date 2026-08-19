@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread::JoinHandle;
 use typst::diag::{SourceDiagnostic, Warned};
 use typst::syntax::DiagSpanKind;
@@ -56,11 +56,15 @@ impl From<super::markdown::emit::EmitError> for EngineError {
     }
 }
 
+enum FontState {
+    Pending(Option<JoinHandle<Arc<FontStore>>>),
+    Ready(Arc<FontStore>),
+    Failed,
+}
+
 pub struct TypstEngine {
-    /// 已就绪的共享字体库。首次编译前由 `ensure_fonts` 填充。
-    font_store: OnceLock<Arc<FontStore>>,
-    /// 后台扫描句柄，首次编译前 join。
-    pending_fonts: Mutex<Option<JoinHandle<Arc<FontStore>>>>,
+    /// 字体库状态。首次编译前持有扫描句柄；扫描完成后变成 `Ready`。
+    font_state: Mutex<FontState>,
     font_dirs: Vec<PathBuf>,
     document_dir: PathBuf,
     /// 单调递增 revision，供前端丢弃过期 manifest。
@@ -83,8 +87,7 @@ impl TypstEngine {
             Arc::new(fonts::load_font_store(&scan_dirs))
         }));
         Self {
-            font_store: OnceLock::new(),
-            pending_fonts: Mutex::new(pending_fonts),
+            font_state: Mutex::new(FontState::Pending(pending_fonts)),
             font_dirs: dirs,
             document_dir,
             revision: AtomicU64::new(0),
@@ -94,23 +97,25 @@ impl TypstEngine {
     }
 
     /// 确保字体库就绪，返回共享 `Arc<FontStore>`。可被多线程并发调用：
-    /// 只有一个线程负责 join，其余线程等待 `OnceLock` 填充。
+    /// 首次扫描期间持有 `font_state` 锁，其他线程会等待，不会重复全量扫描。
     fn ensure_fonts(&self) -> Result<Arc<FontStore>, EngineError> {
-        if let Some(store) = self.font_store.get() {
-            return Ok(store.clone());
+        let mut state = self.font_state.lock().map_err(|_| EngineError::FontScan)?;
+        match &mut *state {
+            FontState::Ready(store) => Ok(store.clone()),
+            FontState::Failed => Err(EngineError::FontScan),
+            FontState::Pending(handle) => {
+                let store = match handle.take() {
+                    Some(handle) => handle.join().map_err(|_| {
+                        *state = FontState::Failed;
+                        EngineError::FontScan
+                    })?,
+                    // 句柄已取走却没进入 Ready：上一次 join panic 过，就地重扫。
+                    None => Arc::new(fonts::load_font_store(&self.font_dirs)),
+                };
+                *state = FontState::Ready(store.clone());
+                Ok(store)
+            }
         }
-
-        let handle = {
-            let mut pending = self.pending_fonts.lock().map_err(|_| EngineError::FontScan)?;
-            pending.take()
-        };
-        let store = match handle {
-            Some(handle) => handle.join().map_err(|_| EngineError::FontScan)?,
-            // 句柄已取走却没填充 OnceLock：上一次 join panic 过，就地重扫。
-            None => Arc::new(fonts::load_font_store(&self.font_dirs)),
-        };
-        let _ = self.font_store.set(store.clone());
-        Ok(store)
     }
 
     /// 规则声明的字体名在本机找不找得到。复用常驻 FontStore —— 曾经每次调用都
