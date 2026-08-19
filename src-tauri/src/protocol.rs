@@ -6,7 +6,7 @@
 use tauri::Manager;
 
 /// 注册 `ezdoc-page://` 协议。handler 与 preview_compile 共用同一把锁：
-/// `Mutex<TypstEngine>`（见 typesetting/mod.rs 的 preview_compile command 说明）。
+/// `Mutex<TypstEngine>`（见 commands.rs 的 preview_compile command 说明）。
 pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.register_uri_scheme_protocol("ezdoc-page", |ctx, request| {
         // URL 形如 ezdoc-page://0?v=<hash>。页号在 authority（host），不在 path：
@@ -32,7 +32,7 @@ pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         // 与 preview_compile 同锁：Mutex<TypstEngine>（见 command 的 Mutex 说明）。
         let engine = ctx
             .app_handle()
-            .state::<std::sync::Mutex<super::engine::TypstEngine>>();
+            .state::<std::sync::Mutex<crate::typesetting::engine::TypstEngine>>();
         let engine = match engine.lock() {
             Ok(guard) => guard,
             Err(_) => {
@@ -58,8 +58,6 @@ pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     /// 前端 URL 形如 `ezdoc-page://1?v=abc`：页号在 authority（host），path 是
     /// `http::Uri` 给的 "/"（空串也归一化不成数字）。旧代码从 path 解析页号，
     /// 永远 `unwrap_or(0)` 落回第 0 页 → 第 2 页起全部 404。

@@ -3,7 +3,9 @@ use tauri::webview::PageLoadEvent;
 use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_opener::OpenerExt;
 
-mod typesetting;
+mod commands;
+mod protocol;
+pub mod typesetting;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -55,12 +57,12 @@ pub fn run() {
         .plugin(external_navigation_plugin())
         .invoke_handler(tauri::generate_handler![
             greet,
-            typesetting::list_fonts,
-            typesetting::preview_compile,
-            typesetting::export_pdf
+            commands::list_fonts,
+            commands::preview_compile,
+            commands::export_pdf
         ]);
 
-    typesetting::protocol::register_protocol(builder)
+    protocol::register_protocol(builder)
         // Mutex<TypstEngine>：compile 是 &mut self，State 只给 &T，故 manage 用
         // Mutex，preview_compile 与 ezdoc-page:// handler 同锁。font_dirs 暂无
         // 配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
