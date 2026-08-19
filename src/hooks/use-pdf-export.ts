@@ -65,11 +65,17 @@ export function usePdfExport() {
         })
         window.alert(t("pdfExport.success", { path: result.outputPath }))
       } catch (err) {
-        // Rust 错误形如 "CODE: detail"，取 CODE 映射 i18n 文案，detail 附在后面。
-        const raw = typeof err === "string" ? err : String(err)
-        const [code, ...rest] = raw.split(": ")
+        // Rust 返回统一结构 `{ code, message }`；兼容旧版字符串错误。
+        const code =
+          typeof err === "object" && err !== null && "code" in err
+            ? String((err as { code?: unknown }).code ?? "")
+            : String(err).split(": ")[0]
+        const detail =
+          typeof err === "object" && err !== null && "message" in err
+            ? String((err as { message?: unknown }).message ?? "")
+            : String(err).split(": ").slice(1).join(": ")
         const message = t(pdfErrorCodeToI18nKey(code))
-        window.alert(rest.length ? `${message}\n${rest.join(": ")}` : message)
+        window.alert(detail ? `${message}\n${detail}` : message)
       }
     } else {
       // 浏览器模式：新窗口打开导出 HTML → 浏览器打印
