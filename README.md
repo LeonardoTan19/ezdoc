@@ -56,6 +56,9 @@ bunx vitest run -t "test name"            # 按名称过滤
 
 # Rust 测试（在 src-tauri/ 下执行）
 cargo test -p tauri-native                # 含渲染几何回归（真编译 + 量墨迹位置）
+
+# CLI（typesetting 核心独立入口）
+cargo run --manifest-path src-tauri/Cargo.toml -p tauri-native --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
 ```
 
 ## 架构概览
@@ -64,10 +67,11 @@ cargo test -p tauri-native                # 含渲染几何回归（真编译 + 
 ┌─────────────────────────────────────────────┐
 │  Tauri Shell (src-tauri/)                    │
 │  Rust · 窗口管理 · 外部链接拦截              │
+│  commands.rs · protocol.rs · lib.rs          │
 │  ┌─────────────────────────────────────────┐ │
-│  │  Typesetting · Typst 渲染（Rust）       │ │
+│  │  Typesetting · Typst 核心（纯 Rust）    │ │
 │  │  序言生成 · comrak 解析 · typst 编译    │ │
-│  │  逐页 SVG 缓存 · ezdoc-page:// 协议     │ │
+│  │  逐页 SVG 缓存 · service.rs             │ │
 │  └─────────────────────────────────────────┘ │
 ├─────────────────────────────────────────────┤
 │  React App (src/)                            │
@@ -98,12 +102,15 @@ cargo test -p tauri-native                # 含渲染几何回归（真编译 + 
 它是 `RuleConfig` 的**真相源**：Rust 侧 `rule.rs` 是手写的 serde 镜像（不做 codegen），
 parity 测试保证两侧一致。
 
-**渲染层 (`src-tauri/src/typesetting/`)** — 预览不再走 CSS：
+**渲染层 (`src-tauri/src/typesetting/`)** — 纯 Rust 核心，不依赖 Tauri，CLI/server 可复用：
 
 - **`preamble/`** — 规则 → Typst 序言（页面/页码、编号、text/par/heading 规则、CSS 值转换）
 - **`markdown/`** — `:::` 容器预扫描 + comrak 解析 → Typst 源码（转义、长串软化）
-- **`engine.rs` / `protocol.rs`** — 常驻编译：typst → PagedDocument → 逐页 SVG 缓存，
-  `ezdoc-page://N?v=hash` 协议回传
+- **`engine.rs` / `world.rs` / `fonts.rs`** — 共享 `Arc<FontStore>` + 每次编译独立 world；
+  typst → PagedDocument → 逐页 SVG 缓存
+- **`service.rs`** — 纯 Rust 服务入口（`compile_preview` / `export_pdf` / `lookup_fonts`）
+- **`commands.rs` / `protocol.rs`**（在 `src-tauri/src/`）— Tauri command 与
+  `ezdoc-page://N?v=hash` 协议适配层
 - **`geometry_test.rs`** — 渲染级回归测试：真编译后量墨迹几何（行距、缩进、段距）
 
 ### 内置排版规则
@@ -120,8 +127,9 @@ parity 测试保证两侧一致。
 - 外部链接（http/https/mailto/tel）通过 `tauri-plugin-opener` 在系统浏览器打开
 - 主窗口在页面加载完成后显示
 - Cargo 包名 `tauri-native`，lib 名 `tauri_native_lib`
-- `preview_compile` / `list_fonts` 命令在 `typesetting/mod.rs`；PDF 导出暂仍走
-  headless Chromium（`src-tauri/src/pdf/`），切 Typst 在迁移收尾中
+- `preview_compile` / `list_fonts` / `export_pdf` 命令在 `src-tauri/src/commands.rs`
+- `ezdoc-page://` 协议在 `src-tauri/src/protocol.rs`
+- PDF 导出与预览共用 Typst 管线，不再依赖 headless Chromium
 
 ## 项目约定
 

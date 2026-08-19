@@ -25,6 +25,9 @@ cargo test -p tauri-native <name>          # add -- --nocapture to print
 cargo check --manifest-path src-tauri/Cargo.toml
 cargo fmt --check                          # bare rustfmt not authoritative (edition mismatch); avoid NEW drift
 
+# CLI
+cargo run --manifest-path src-tauri/Cargo.toml -p tauri-native --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
+
 bun bench/engine-bench.ts [--group parser|compiler|utils|end-to-end] [--no-log]
 bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
 bun run release commit                     # build + tests, commit, tag
@@ -54,16 +57,19 @@ Pure TS, no UI deps; `src/engine/index.ts` is the sole public API. Single source
 
 - `preamble/` — `RuleConfig` → Typst preamble (`content.rs` text/par/heading rules; `page.rs` page/pagination; `numbering.rs` shared heading+page numbering; `value.rs` CSS → Typst values).
 - `markdown/` — `prescan.rs` cuts `:::` containers + `disabledSyntax`; `emit.rs` comrak AST → Typst source with escaping.
-- `world.rs` / `engine.rs` — resident `TypstEngine` (managed `Mutex`), background font scan (~27s sync), compile → `PagedDocument`, per-page SVG cache.
-- `protocol.rs` — `ezdoc-page://N?v=hash` serves cached SVG bytes (no IPC); page number is the URI host.
+- `world.rs` / `engine.rs` — pure-Rust resident engine: shared `Arc<FontStore>` + per-compile `World`, `&self` compile → `PagedDocument`, per-page SVG cache (RwLock).
+- `service.rs` — pure service API (`compile_preview`, `export_pdf`, `lookup_fonts`) used by Tauri commands, CLI, and future server.
 - `geometry_test.rs` — render-level regression: compile real docs, walk `Frame` items, assert ink geometry; extend for typesetting changes rather than only string-asserting the preamble.
 
-`preview_compile` / `list_fonts` live in `typesetting/mod.rs`; `export_pdf` in `src-tauri/src/pdf/` (still headless Chromium; Typst switch pending).
+Tauri adapters live outside `typesetting/`:
+- `src-tauri/src/commands.rs` — `preview_compile`, `list_fonts`, `export_pdf`.
+- `src-tauri/src/protocol.rs` — `ezdoc-page://N?v=hash` serves cached SVG bytes (no IPC); page number is the URI host.
+
 ### App layer & Tauri
 
 - `A4Paper.tsx` renders `<img src="ezdoc-page://N?v=hash">`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale). `use-markdown.ts` / `use-paginator.ts` are legacy leftovers.
-- `src/stores/` Zustand; `src/lib/` app utilities + export HTML; PDF export calls Tauri `export_pdf` (needs Chromium).
-- Cargo package `tauri-native`, lib `tauri_native_lib`; navigation plugin opens external `http(s)/mailto/tel` in the system browser; window hidden until `PageLoadEvent::Finished`.
+- `src/stores/` Zustand; `src/lib/` app utilities + export HTML; PDF export calls Tauri `export_pdf` (Typst pipeline).
+- Cargo package `tauri-native`, lib `tauri_native_lib`; `src-tauri/src/bin/ezdoc-cli.rs` is a standalone CLI; navigation plugin opens external `http(s)/mailto/tel` in the system browser; window hidden until `PageLoadEvent::Finished`.
 
 ## Conventions
 
