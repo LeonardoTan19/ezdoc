@@ -1,7 +1,5 @@
-//! TypstEngine：常驻 World + 编译 + 逐页 SVG 缓存 + revision（spec §4）。
-//! Task 14 的 preview_compile command 消费之前，lib 侧尚无调用方，dead_code 属预期。
-
-#![allow(dead_code)]
+//! TypstEngine：共享字体库 + 编译 + 逐页 SVG 缓存 + revision（spec §4）。
+//! 编译是 `&self`，可被 Tauri command / CLI / server 并发调用。
 
 use std::collections::HashMap;
 use std::path::PathBuf;

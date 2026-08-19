@@ -1,5 +1,3 @@
-// Task 12 的 emit.rs 消费 prescan 之前，lib 侧尚无调用方，dead_code 属预期。
-#![allow(dead_code)]
-
+//! Markdown → Typst 源码：容器预扫描 + comrak AST 发射。
 pub mod emit;
 pub mod prescan;

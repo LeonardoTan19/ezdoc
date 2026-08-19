@@ -1,7 +1,5 @@
 //! typst::World 实现（spec §4）。`file()` 只放行当前文档目录及其子目录。
-//! 被 engine.rs 常驻持有；Task 14 接 preview_compile 前 lib 侧无入口，dead_code 属预期。
-
-#![allow(dead_code)]
+//! 每个编译请求创建一份，字体库通过 `Arc<FontStore>` 共享。
 
 use std::path::PathBuf;
 use std::sync::Arc;
