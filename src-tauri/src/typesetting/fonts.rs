@@ -1,13 +1,8 @@
-//! 字体加载：配置目录 → 系统兜底（spec §4 / D7）。用 typst-kit FontStore（P3）。
+//! 字体加载：配置目录 → 系统兜底（spec §4 / D7）。`FontSlot` 惰性缓存 `Font`，
+//! 未用的字体不驻留；但 `FontInfo` 元数据是全量急切构建的 —— 对每个 face
+//! 读全字节 + 解析，本机 706 family / ~1160 face 实测 ~27s（debug）。
 //!
-//! **懒加载只覆盖字体字节，不覆盖元数据。** `FontSlot` 用 `OnceLock` 缓存
-//! `Font`，所以渲染没用到的字体不会驻留内存 —— 这部分成立。但 `book()` 里的
-//! `FontInfo` 是**全量急切**构建的：`typst_kit::fonts::system()` 内部
-//! `db.load_system_fonts()` 后对每一个 face 调 `with_face_data(FontInfo::new)`
-//! 读全字节 + 解析，再 `collect::<Vec<_>>()`。本机实测 706 family / ~1160 face
-//! 耗时 ~27s（debug）。
-//!
-//! 结论：`load_font_store` 是重操作，绝不能放在启动路径或按需重复调用。
+//! 结论：`load_font_store` 是重操作，不能上启动路径或重复调用；
 //! `TypstEngine::new` 把它扔到后台线程，全进程只建一次。
 
 use std::path::PathBuf;
@@ -35,11 +30,8 @@ pub struct FontLookup {
     pub path: Option<String>,
 }
 
-/// 检查规则声明的字体名在**已建好**的书里找得到没。
-///
-/// 必须接现成的 book：全量扫描实测 ~27s，每次查询重扫一遍是不可接受的
-/// （旧的 `list_fonts(font_dirs, names)` 正是那样）。常驻 store 由
-/// `TypstEngine` 持有，见 `TypstEngine::lookup_fonts`。
+/// 在已建好的字体书里查名字。必须复用常驻 store：全量扫描 ~27s，
+/// 每次查询重扫不可接受（旧 `list_fonts(font_dirs, names)` 正是那样）。
 pub fn lookup_in_book(book: &FontBook, names: &[String]) -> Vec<FontLookup> {
     names
         .iter()

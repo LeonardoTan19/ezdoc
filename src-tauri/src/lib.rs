@@ -61,13 +61,11 @@ pub fn run() {
         ]);
 
     typesetting::protocol::register_protocol(builder)
-        // Mutex<TypstEngine>：compile 是 &mut self，State::inner() 只给 &T，所以
-        // manage 的是 Mutex。preview_compile command 与 ezdoc-page:// handler 同锁。
-        // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂无文档上下文
-        // → 取进程当前目录，作为占位（world::file 只放行该目录内的资源）。
-        //
-        // `new` 立即返回：系统字体扫描（实测 ~27s debug）在后台线程跑。这里同步
-        // 扫描会把窗口创建一起堵住 —— 整条 Builder 链都在事件循环之前。
+        // Mutex<TypstEngine>：compile 是 &mut self，State 只给 &T，故 manage 用
+        // Mutex，preview_compile 与 ezdoc-page:// handler 同锁。font_dirs 暂无
+        // 配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
+        // `new` 立即返回：系统字体扫描（~27s debug）在后台线程跑，同步扫描
+        // 会堵住窗口创建（整条 Builder 链在事件循环之前）。
         .manage(Mutex::new(typesetting::engine::TypstEngine::new(
             &[],
             std::env::current_dir().unwrap_or_default(),

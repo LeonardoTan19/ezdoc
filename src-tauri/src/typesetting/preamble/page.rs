@@ -44,13 +44,10 @@ impl std::error::Error for PreambleError {}
 
 /// 页码模板 → Typst content 表达式序列。
 ///
-/// `— {currentPage} —` →
-/// `[— ] + [#ezdoc-num-page(here().page(), "arabic")] + [ —]`
+/// `— {currentPage} —` → `[— ] + [#ezdoc-num-page(here().page(), "arabic")] + [ —]`
 ///
-/// 占位符内是表达式，外是字面文本。**必须用 `+` 连接而不是逗号** ——
-/// 逗号在 Typst 里构造数组，`[a], f(x)` 是两元素数组而非拼接后的 content。
-/// `ezdoc-num-page` 返回 `str`（`ezdoc-num-h` 内部 `str + str` 依赖它），所以
-/// 占位符侧用 `[#…]` 把函数调用包成 content，避免 `content + str` 编译错。
+/// 占位符内是表达式，外是字面文本。必须用 `+` 连接（逗号会构造数组）；
+/// `ezdoc-num-page` 返回 `str`，占位符侧用 `[#…]` 包成 content 再拼接。
 fn render_template(format: &str, style: &str) -> Result<String, PreambleError> {
     let mut parts: Vec<String> = Vec::new();
     let mut literal = String::new();
@@ -111,14 +108,14 @@ pub fn render_page_rule(
     };
 
     let mut args = vec![
-        format!("width: {}", css_length_to_typst(width, ctx)?),
-        format!("height: {}", css_length_to_typst(height, ctx)?),
+        format!("width: {}", css_length_to_typst(width, ctx)?.literal),
+        format!("height: {}", css_length_to_typst(height, ctx)?.literal),
         format!(
             "margin: (top: {}, right: {}, bottom: {}, left: {})",
-            css_length_to_typst(&page.margins.top.0, ctx)?,
-            css_length_to_typst(&page.margins.right.0, ctx)?,
-            css_length_to_typst(&page.margins.bottom.0, ctx)?,
-            css_length_to_typst(&page.margins.left.0, ctx)?,
+            css_length_to_typst(&page.margins.top.0, ctx)?.literal,
+            css_length_to_typst(&page.margins.right.0, ctx)?.literal,
+            css_length_to_typst(&page.margins.bottom.0, ctx)?.literal,
+            css_length_to_typst(&page.margins.left.0, ctx)?.literal,
         ),
     ];
 
@@ -149,10 +146,10 @@ fn render_foreground(
 ) -> Result<String, PreambleError> {
     let vertical_anchor =
         if pagination.position.vertical.anchor == "top" { "top" } else { "bottom" };
-    let offset = css_length_to_typst(&pagination.position.vertical.offset.0, ctx)?;
+    let offset = css_length_to_typst(&pagination.position.vertical.offset.0, ctx)?.literal;
     let margin = match vertical_anchor {
-        "top" => css_length_to_typst(&page.margins.top.0, ctx)?,
-        _ => css_length_to_typst(&page.margins.bottom.0, ctx)?,
+        "top" => css_length_to_typst(&page.margins.top.0, ctx)?.literal,
+        _ => css_length_to_typst(&page.margins.bottom.0, ctx)?.literal,
     };
     // v0.1 语义：offset 从版心边缘量、向下为正。
     // top 锚点：dy = margin + offset（都向下）
@@ -178,7 +175,7 @@ fn render_foreground(
             &pagination.style.fonts.latin_family,
             &pagination.style.fonts.cjk_family
         ),
-        css_length_to_typst(&pagination.style.size.0, ctx)?,
+        css_length_to_typst(&pagination.style.size.0, ctx)?.literal,
         css_color_to_typst(&pagination.style.colors.text)?,
     );
 

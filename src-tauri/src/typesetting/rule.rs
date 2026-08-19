@@ -8,12 +8,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
 
-/// Zod 的 `.nullable().optional()` 有三种状态：缺省 / `null` / 值，JSON 里
-/// 这三者不同。plain `Option<T>` 只能表达两种（serde 反序列化时会把 `null`
-/// 和缺省都收成 `None`），round-trip 会把 `null` 丢成缺省键。用
-/// `Option<Option<T>>`（外层=是否出现在 JSON 里，内层=是否为 null）保留三态，
-/// 配合此 helper 强制"字段出现即包一层 Some"，区别于 serde 默认的
-/// "反序列化 Option<Option<T>> 遇 null 会拍扁成 None" 行为。
+/// Zod 的 `.nullable().optional()` 与 JSON 一样有缺省 / `null` / 值三态，plain
+/// `Option<T>` 会把前两者都收成 `None` 而丢信息。用 `Option<Option<T>>`
+/// 保留三态，并强制"字段出现即包一层 Some"（serde 默认遇 `null` 会拍扁）。
 fn deserialize_present<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     T: Deserialize<'de>,

@@ -12,6 +12,8 @@ use typst_kit::fonts::FontStore;
 use typst_layout::PagedDocument;
 
 use super::fonts;
+use super::preamble::generate_preamble;
+use super::preamble::page::PreambleError;
 use super::world::EzdocWorld;
 
 #[derive(Debug, serde::Serialize, Clone)]
@@ -53,13 +55,15 @@ pub struct TypstEngine {
     document_dir: PathBuf,
     revision: u64,
     svg_cache: HashMap<(usize, String), Vec<u8>>,
+    /// 规则 → 序言缓存（键 = 前端 preamble epoch）。规则在预览期间几乎不变，
+    /// 而每次按键都会重跑 generate_preamble；epoch 相同就跳过，后端不做
+    /// 配置比对（配置变更只会由前端发起并递增 epoch）。
+    preamble_cache: Option<(u64, String)>,
 }
 
 impl TypstEngine {
-    /// 立即返回：字体扫描交给后台线程，不占启动路径。
-    ///
-    /// 此前这里同步扫描，而 `TypstEngine::new` 挂在 `tauri::Builder` 链上、早于
-    /// 事件循环启动 —— 窗口在扫完前根本不创建，表现为「启动极慢」。
+    /// 立即返回：字体扫描交给后台线程。同步扫描会堵在 Builder 链（事件循环
+    /// 之前），窗口在扫完前根本不创建。
     pub fn new(font_dirs: &[PathBuf], document_dir: PathBuf) -> Self {
         let dirs = font_dirs.to_vec();
         let scan_dirs = dirs.clone();
@@ -71,6 +75,7 @@ impl TypstEngine {
             document_dir,
             revision: 0,
             svg_cache: HashMap::new(),
+            preamble_cache: None,
         }
     }
 
@@ -94,13 +99,30 @@ impl TypstEngine {
         Ok(fonts::lookup_in_book(&world.book, names))
     }
 
+    /// 规则 → 序言，按 `epoch` 缓存：初次载入或规则变更时递增，内容编辑沿用。
+    /// epoch 相同返回缓存；后端不做配置比对，前端负责变更时递增 epoch。
+    pub fn preamble_for(
+        &mut self,
+        config: &crate::typesetting::rule::RuleConfig,
+        epoch: u64,
+    ) -> Result<String, PreambleError> {
+        if let Some((cached_epoch, cached)) = &self.preamble_cache {
+            if *cached_epoch == epoch {
+                return Ok(cached.clone());
+            }
+        }
+        let preamble = generate_preamble(config)?;
+        self.preamble_cache = Some((epoch, preamble.clone()));
+        Ok(preamble)
+    }
+
     #[cfg(test)]
     pub fn new_for_test(font_dirs: Vec<PathBuf>, document_dir: PathBuf) -> Self {
         Self::new(&font_dirs, document_dir)
     }
 
-    /// 编译整份源码（已含序言 + 正文）→ PagedDocument + 警告。预览（SVG 缓存）
-    /// 与 PDF 导出共用此入口；导出命令拿文档直接走 typst_pdf，不污染 SVG 缓存。
+    /// 编译整份源码（序言 + 正文）→ PagedDocument + 警告。预览与 PDF 导出
+    /// 共用此入口，导出直接走 typst_pdf，不进 SVG 缓存。
     pub fn compile_document(
         &mut self,
         source: &str,
@@ -201,9 +223,7 @@ mod tests {
 
     #[test]
     fn new_does_not_block_on_font_scanning() {
-        // 问题 2：系统字体全量扫描实测 ~27s（debug，706 family / ~1160 face，
-        // typst-kit 对每个 face 都 with_face_data 读全字节 + 解析）。它此前跑在
-        // tauri::Builder 链上、早于事件循环启动，窗口在扫完前根本不创建。
+        // 系统字体扫描实测 ~27s，此前跑在 Builder 链上会堵住窗口创建；
         // 构造必须立即返回，扫描挪到后台线程。
         let t0 = std::time::Instant::now();
         let _engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
@@ -244,7 +264,7 @@ mod tests {
 
     #[test]
     fn compile_document_exports_valid_pdf() {
-        // PDF 导出回归：与预览同一 compile_document 入口，typst_pdf 产出 %PDF- 头。
+        // PDF 导出回归：与预览同入口，typst_pdf 产出 %PDF- 头。
         let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let source = "#set page(width: 100mm, height: 50mm)\n正文段落\n".to_owned();
         let (doc, _warnings) = engine.compile_document(&source).unwrap();
@@ -252,5 +272,23 @@ mod tests {
             .expect("pdf export should succeed");
         assert!(bytes.starts_with(b"%PDF-"), "output should be a PDF");
         assert!(!bytes.is_empty());
+    }
+
+    #[test]
+    fn preamble_for_is_gated_by_epoch() {
+        let config = gb_rule();
+        let mut engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
+        let first = engine.preamble_for(&config, 1).unwrap();
+        // 同 epoch 命中缓存：即使传入一个不同的 config 对象（前端未声明规则
+        // 变更，只是照常把 currentRule 传来）也复用，不做配置比对。
+        let mut different = config.clone();
+        different.content.body.style.size = crate::typesetting::rule::CssLength("18pt".into());
+        assert_eq!(engine.preamble_for(&different, 1).unwrap(), first);
+        // epoch 递增（前端规则变更）→ 用新 config 重生成。
+        let second = engine.preamble_for(&different, 2).unwrap();
+        assert_ne!(first, second, "epoch bump must regenerate preamble");
+        assert!(second.contains("size: 18pt"), "{second}");
+        // 重生成后同 epoch 再次命中。
+        assert_eq!(engine.preamble_for(&different, 2).unwrap(), second);
     }
 }

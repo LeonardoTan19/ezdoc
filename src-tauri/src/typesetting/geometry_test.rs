@@ -183,10 +183,9 @@ fn heading_renders_larger_than_body() {
 
 // ─── 首行缩进 ────────────────────────────────────────────────────────────────
 //
-// Typst 0.15 的 `first-line-indent` 默认 `all: false`，段落紧跟标题/块元素时
-// （ParSituation::First/Other）首行不缩进；`block(...)` 里的行内内容根本没有
-// par situation，缩进完全失效。序言层已用 `all: true` + 标题内容包 `#par[...]`
-// 修正，下面的用例从渲染结果量墨迹位置验证（对位 v0.1 `p { text-indent }`）。
+// `first-line-indent` 默认 `all: false`，标题后/块内行内内容的首行不缩进；
+// 序言层已用 `all: true` + 标题内容包 `#par[...]` 修正，下面从渲染结果量
+// 墨迹位置验证（对位 v0.1 `p { text-indent }`）。
 
 /// 该字号下所有文本 run 的最小 x（同一条首行的起点，跨 run 的标题也适用）。
 fn min_x_of_size(lines: &[InkLine], size_pt: f64) -> f64 {
@@ -274,11 +273,10 @@ fn heading_with_zero_indent_stays_flush() {
 
 // ─── 段落衔接行距 ────────────────────────────────────────────────────────────
 //
-// Typst 0.15 的段距由 `par.spacing`（默认 1.2em）控制，`#show par: set block(
-// above/below)` 对纯文本段落无效；行盒被钉成 1em 后，相邻段落首行基线距 =
-// 字号 + spacing。序言层已把正文 spacing 设为 leading（标题块的零间距 above/below
-// 也改为 leading，避免把相邻段距清零），使段落衔接与段内行距一致 —— 对位 v0.1
-// margin 为 0 的 `p` / `hN`（衔接行距恰等于 line-height）。
+// 段距由 `par.spacing` 控制（默认 1.2em），`#show par: set block(above/below)`
+// 对纯文本段落无效；行盒钉成 1em 后相邻首行基线距 = 字号 + spacing。序言层把
+// 正文 spacing 与标题零间距 above/below 都设为 leading，使衔接与段内行距一致
+// —— 对位 v0.1 margin 为 0 的 `p`/`hN`。
 
 /// 该规则下同字号 16pt 的所有相邻行基线距（含段落衔接处）是否都是期望行距。
 fn assert_uniform_pitch(config: &RuleConfig, doc: &str, expected_pt: f64) {
@@ -349,10 +347,9 @@ fn gb33476_zero_margin_boundaries_flow_at_line_pitch() {
 
 // ─── 标题前段距（页面顶部保留）──────────────────────────────────────────────
 //
-// block 的 `above` 是 weak spacing（weakness 3），Typst 在区域/页面开头不保留，
-// 文档以标题开篇时「标题前空两行」（h1 before: 2lines）会消失。序言层把非零
-// before 以 `#v(...)`（weakness 0）塞进标题块内容、随块移动，页面断开也不会把
-// 空白孤悬在上一页底部 —— 对位 v0.1 的 `h1 { margin-top: 2lines }`。
+// block 的 `above` 是 weak spacing（weakness 3），页面开头不保留（标题开篇时
+// 「前空两行」消失）；序言层把非零 before 以 `#v(...)`（weakness 0）塞进标题
+// 块内随块移动 —— 对位 v0.1 `h1 { margin-top: 2lines }`。
 
 #[test]
 fn title_before_spacing_renders_at_document_start() {

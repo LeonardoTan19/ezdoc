@@ -27,12 +27,11 @@ pub fn escape_text(text: &str) -> String {
     out
 }
 
-/// 无断点串的最大容忍长度。超过就在字符间插 ZWSP。
+/// 无断点串的最大容忍长度，超过就在字符间插 ZWSP。
 ///
-/// 取 30：自然语言里没有这么长的词（最长的英德技术词约 25–28 字符），所以正常
-/// 文本不受影响；到这个长度的连续拉丁串基本都是哈希、base64、长标识符之类
-/// 机器产物，正是会顶出版心的那些。阈值不能取小 —— ZWSP 是无惩罚断点，
-/// 优化器为了排面会真的在那里断行，插进正常词里就成了词中间断行。
+/// 取 30：自然语言词不超过此长（技术词约 25–28 字符），超出的连续拉丁串多为
+/// 哈希/base64/长标识符等机器产物。阈值不能取小 —— ZWSP 是无惩罚断点，
+/// 优化器会真在那里断行，插进正常词里就成了词中断行。
 const MAX_UNBROKEN_RUN: usize = 30;
 
 /// UAX #14 下本就存在断点机会的字符：空白，以及 CJK 表意/假名/谚文（相邻表意字
@@ -50,12 +49,10 @@ fn gives_break_opportunity(c: char) -> bool {
     )
 }
 
-/// 给超长无断点串插入零宽空格（U+200B），对位 v0.1 的
-/// `overflow-wrap: break-word`（body-builder.ts）。
+/// 给超长无断点串插零宽空格（U+200B），对位 v0.1 `overflow-wrap: break-word`。
 ///
-/// ZWSP 是断点**机会**而非强制断行，Typst 只在需要时才用，所以短于阈值的文本
-/// 原样返回、正常排版不受影响。Typst 侧没有等价开关：`hyphenate` 靠词典，对
-/// 重复字母串无断点（实测仍溢出）；`costs` 只调权重不新增断点。
+/// ZWSP 只是断点机会，Typst 仅在需要时使用，短于阈值的文本原样返回。Typst 侧
+/// 无等价开关：`hyphenate` 靠词典、`costs` 只调权重，都新增不了断点。
 pub fn soften_long_runs(text: &str) -> String {
     // 先定位每个无断点串，只对超阈值的那些插 ZWSP，其余原样复制。
     let mut out = String::with_capacity(text.len());

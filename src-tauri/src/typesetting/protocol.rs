@@ -97,10 +97,8 @@ mod tests {
 
     #[test]
     fn page_parses_from_windows_rewritten_url() {
-        // Windows/Android 上 WebView2 不能注册真正的自定义 scheme，Tauri 把
-        // ezdoc-page:// 重写成 `http://ezdoc-page.localhost/<page>`
-        // （convertFileSrc 的 windows 分支，前端 pageUrl 正是用它生成 src）。
-        // host 是 `<scheme>.localhost`（非数字）→ 回退 path 解析页号。
+        // Windows/Android 的 WebView2 不支持自定义 scheme：convertFileSrc 把 URL
+        // 重写为 http://ezdoc-page.localhost/<page>，host 非数字 → 回退 path 解析。
         let uri: tauri::http::Uri = "http://ezdoc-page.localhost/0?v=abc".parse().unwrap();
         assert_eq!(uri.host(), Some("ezdoc-page.localhost"));
         assert_eq!(uri.path(), "/0");

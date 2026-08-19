@@ -1,12 +1,9 @@
-//! 编号格式化。D9 把标题编号从 TS token 处理搬到 Typst counter，
-//! 标题与页码从此共用同一份实现 —— 这是编号规则一致性的唯一保证。
+//! 编号格式化：标题与页码共用同一份实现（D9 搬到 Typst counter），是编号
+//! 规则一致性的唯一保证。TS 侧 `number-format-utils.ts` 仅作表单校验，
+//! 不参与渲染。
 //!
-//! TS 侧 `number-format-utils.ts` 仍在（表单校验用），但已不参与预览
-//! 渲染路径；`number-fixture.json` 是它与本文件之间的契约。
-//!
-//! Phase 2 不 import typst crate，所以把 `toChinese` 的算法留在 Rust，用
-//! 查表数组 + 索引函数在 Typst 侧落成编号。查表有上界 `NUMBER_TABLE_LIMIT`，
-//! 超出由 Typst 侧 `ezdoc-num-page` 的守卫回落阿拉伯数字。
+//! 算法在 Rust 侧用查表数组 + 索引函数落成 Typst 编号，查表上界
+//! `NUMBER_TABLE_LIMIT`，超出由 `ezdoc-num-page` 回落阿拉伯数字。
 
 use crate::typesetting::rule::{ContentConfig, PaginationConfig, ParserConfig};
 use std::collections::BTreeSet;
@@ -41,10 +38,8 @@ const ZH_HANS_UNITS: [&str; 4] = ["", "十", "百", "千"];
 const ZH_HANT_UNITS: [&str; 4] = ["", "拾", "佰", "仟"];
 const SECTION_UNITS: [&str; 4] = ["", "万", "亿", "兆"];
 
-/// 与 TS `formatByStyle` 逐值等价的格式化。入参是 `i64`，所以 TS 侧对
-/// 非有限值 / 非整数的守卫（分别返回 `""` 与十进制字符串）在此无从触发 ——
-/// 计数器的值永远是整数。`roman` 超出 1..=3999、`zhHans`/`zhHant` 的零与
-/// 负数在下方各自处理。
+/// 与 TS `formatByStyle` 逐值等价。入参 `i64` 恒为整数，TS 侧非有限值/
+/// 非整数的守卫无从触发；`roman` 超出 1..=3999、中文零与负数在下方处理。
 pub fn format_by_style(value: i64, style: &str) -> String {
     match style {
         "roman" => to_roman(value),
@@ -179,11 +174,9 @@ fn default_index_style(level: u8) -> Option<&'static str> {
     }
 }
 
-/// 取某级标题实际生效的 index 模板。
-/// 解析顺序：`parser.headingStyles` 覆盖 `content.hN.style.index`；两者皆缺省
-/// 时镜像 v0.1 `getDefaultHeadingStyle` 兜底。`content.hN.style.index` 的
-/// 三态语义：缺省（外层 None）→ 兜底；显式 null（`Some(None)`）→ 明确不编号；
-/// 值（`Some(Some(..))`）→ 用它。h5+ 不编号（镜像 v0.1 的 `level > 4 → continue`）。
+/// 标题实际生效的 index 模板。解析顺序：`parser.headingStyles` 优先于
+/// `content.hN.style.index`，两者皆缺省时兜底；index 三态：缺省 → 兜底、
+/// null → 不编号、值 → 用它。h5+ 不编号。
 fn effective_index<'a>(
     level: u8,
     content: &'a ContentConfig,
@@ -228,12 +221,10 @@ fn typst_string(text: &str) -> String {
 
 /// 生成 `ezdoc-num-table` / `ezdoc-num-page` / `ezdoc-num-h` 三个 Typst 函数。
 ///
-/// - `ezdoc-num-table`：只为实际被引用的非 arabic 风格建表 —— arabic 用
-///   `str(n)` 就够，建表会白占约 4KB 序言。
-/// - `ezdoc-num-page(n, style)`：页码查表入口，超出 `NUMBER_TABLE_LIMIT`
-///   或非表内风格回落 `str(n)`。
-/// - `ezdoc-num-h(..nums)`：标题编号分派。Typst 的 `numbering` 只收一个函数，
-///   逐级模板在这里按 `values.len()`（层级）分派。
+/// - `ezdoc-num-table`：仅为实际引用的非 arabic 风格建表（arabic 用 `str(n)`
+///   就够，建表白占 ~4KB 序言）。
+/// - `ezdoc-num-page(n, style)`：页码查表，超限/未收录风格回落 `str(n)`。
+/// - `ezdoc-num-h(..nums)`：标题编号分派，按 `values.len()`（层级）选模板。
 pub fn render_numbering_functions<'a>(
     content: &'a ContentConfig,
     parser: &'a ParserConfig,

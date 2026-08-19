@@ -12,6 +12,17 @@ pub struct LengthContext {
     pub content_width_pt: f64,
 }
 
+/// 已解析的 Typst 长度。`literal` 可直接拼进源码；`value_pt` 是其
+/// `LengthContext` 下的换算值（统一到 pt），供调用方做算术，免去二次
+/// `split_number_unit`（「mm 当 pt 读」的温床）。
+///
+/// `em` 字面量原样保留给 Typst（按使用处字号解析），`value_pt` 按根字号折算。
+#[derive(Debug, Clone)]
+pub struct TypstLength {
+    pub value_pt: f64,
+    pub literal: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValueError {
     Length(String),
@@ -51,10 +62,9 @@ pub(crate) fn split_number_unit(value: &str) -> Option<(f64, &str)> {
     number.trim().parse::<f64>().ok().map(|n| (n, unit))
 }
 
-/// 绝对长度 → pt 数值。`css_length_to_typst` 对 `mm/cm/in/em` 是**原样返回**
-/// （Typst 同名单位直接可用），所以任何需要拿数值做算术的地方都不能用它的输出
-/// 直接相减 —— 那等于把 `10mm` 当 `10pt` 读。`em` 不在此列：它是相对单位，
-/// 调用方须自行决定基准。
+/// 绝对长度 → pt 数值。`css_length_to_typst` 对 mm/cm/in/em 原样返回，需做
+/// 算术时不能拿其输出直接相减（等于把 `10mm` 当 10pt 读）；`em` 是相对
+/// 单位，基准由调用方决定。
 pub(crate) fn css_length_to_pt(value: &str, ctx: &LengthContext) -> Option<f64> {
     let (n, unit) = split_number_unit(value)?;
     Some(match unit {
@@ -69,13 +79,11 @@ pub(crate) fn css_length_to_pt(value: &str, ctx: &LengthContext) -> Option<f64> 
     })
 }
 
-/// CSS `line-height` 的取值。**相对单位一律以字号为基准**：无单位、`em`、`%`
-/// 都是字号的倍数（CSS 规定 `line-height: 150%` 是字号的 150%，与宽度类属性的
-/// `%` 语义不同）。其余是绝对长度。
+/// CSS `line-height`：相对单位（无单位/`em`/`%`）一律以字号为基准
+/// （`150%` = 字号的 150%，区别于宽度类属性的语义），其余是绝对长度。
 ///
-/// 这条语义此前没落实，四种输入全错：`%` 走了版心宽百分比、`mm/cm/in` 被当 pt
-/// 读、`rem` 拿本级字号当根字号、`em` 在 `Nlines` 里被当 pt 用。前两种会算出负
-/// leading，直接让相邻两行墨迹叠在一起。
+/// 此语义此前未落实：`%` 走版心宽、`mm/cm/in` 当 pt、`rem` 基准错、`em`
+/// 当 pt，前两种会算出负 leading 让两行墨迹重叠。
 pub(crate) enum LineHeight {
     /// 字号的倍数
     Multiple(f64),
@@ -96,23 +104,37 @@ pub(crate) fn parse_line_height(
     })
 }
 
-pub fn css_length_to_typst(value: &str, ctx: &LengthContext) -> Result<String, ValueError> {
+pub fn css_length_to_typst(value: &str, ctx: &LengthContext) -> Result<TypstLength, ValueError> {
     let err = || ValueError::Length(value.to_owned());
     let (n, unit) = split_number_unit(value).ok_or_else(err)?;
 
-    let out = match unit {
+    let (literal, value_pt) = match unit {
         // 无单位只接受 0；CSS 允许裸 0，Typst 需要 0pt
-        "" if n == 0.0 => "0pt".to_owned(),
+        "" if n == 0.0 => ("0pt".to_owned(), 0.0),
         "" => return Err(err()),
-        // Typst 原生同名单位
-        "pt" | "mm" | "cm" | "in" | "em" => format!("{}{}", number_literal(n), unit),
+        // Typst 原生同名单位。字面量原样保留；value_pt 统一换算到 pt，
+        // em 是相对单位按根字号折算（见 TypstLength 注释）。
+        "pt" => (format!("{}{}", number_literal(n), unit), n),
+        "mm" => (format!("{}{}", number_literal(n), unit), n * 72.0 / 25.4),
+        "cm" => (format!("{}{}", number_literal(n), unit), n * 72.0 / 2.54),
+        "in" => (format!("{}{}", number_literal(n), unit), n * 72.0),
+        "em" => (
+            format!("{}{}", number_literal(n), unit),
+            n * ctx.root_font_size_pt,
+        ),
         // CSS px 定义为 1/96 inch，Typst pt 为 1/72 inch
-        "px" => format!("{}pt", number_literal(n * 0.75)),
-        "rem" => format!("{}pt", number_literal(n * ctx.root_font_size_pt)),
-        "%" => format!("{}pt", number_literal(n / 100.0 * ctx.content_width_pt)),
+        "px" => (format!("{}pt", number_literal(n * 0.75)), n * 0.75),
+        "rem" => {
+            let v = n * ctx.root_font_size_pt;
+            (format!("{}pt", number_literal(v)), v)
+        }
+        "%" => {
+            let v = n / 100.0 * ctx.content_width_pt;
+            (format!("{}pt", number_literal(v)), v)
+        }
         _ => return Err(err()),
     };
-    Ok(out)
+    Ok(TypstLength { value_pt, literal })
 }
 
 /// 取出 `name(a, b, c)` 里的参数列表。函数名大小写不敏感。
@@ -203,13 +225,12 @@ pub fn css_color_to_typst(value: &str) -> Result<String, ValueError> {
 // Phase 3 待核对：color.hsl 第四参按 ratio（50%）传，与 rgb() 按 0–255 传不一致。
 // 这是照 Typst 文档写的，Task 12 的编译 smoke 里要拿一份 hsla 规则实际编译过一次确认。
 
-/// CSS 通用族关键字。Typst 没有这个概念，留在字体栈里会被当作真实
-/// 字体名去 FontBook 里找，找不到又不报错，白占一个回退位。
+/// CSS 通用族关键字。Typst 无此概念，留着会被当真实字体名去 FontBook 找，
+/// 找不到也不报错，白占回退位。
 //
-// CSS Fonts 4 也把 fangsong / songti / heiti / kaiti 定为通用族，但它们与真实字体名
-// （FangSong / SimSun / SimHei / KaiTi）同名，小写化后无法区分。剥掉会断了内置规则
-// gb-t-33476.yaml 的中文回退链，故一律不列入。保留字面量的代价只是 Typst 跳过一个
-// 找不到的名字，无害。
+// fangsong/songti/heiti/kaiti 虽同为通用族，但与真实字体名（FangSong/SimSun 等）
+// 小写化后无法区分，剥掉会断 gb-t-33476.yaml 的中文回退链，故不列入 ——
+// 保留的代价只是 Typst 跳过一个找不到的名字，无害。
 const CSS_GENERIC_FAMILIES: &[&str] = &[
     "serif",
     "sans-serif",
@@ -256,11 +277,8 @@ pub fn font_stack_to_typst(latin: &str, cjk: &str) -> String {
     }
 }
 
-/// `CssParagraphSpacing` → Typst 长度。
-///
-/// `Nlines` 要乘行距，而行距可能是绝对值（`28.95pt`）也可能是倍数
-/// （`1.5`，`CssLineHeightSchema` 放行裸数字）。前者算成绝对 pt，
-/// 后者只能算成 `em` —— 都不需要知道字号，交给 Typst 解析。
+/// `CssParagraphSpacing` → Typst 长度。`Nlines` 乘行距：行距为绝对值则得
+/// 绝对 pt，为倍数（`1.5`）则得 `em` —— 都不需要字号，交给 Typst 解析。
 pub fn paragraph_spacing_to_typst(
     value: &str,
     line_height: &str,
@@ -287,7 +305,7 @@ pub fn paragraph_spacing_to_typst(
         );
     }
 
-    css_length_to_typst(trimmed, ctx)
+    css_length_to_typst(trimmed, ctx).map(|l| l.literal)
 }
 
 #[cfg(test)]
@@ -302,34 +320,56 @@ mod tests {
     #[test]
     fn passes_through_native_units() {
         for input in ["16pt", "37mm", "2em", "1.5cm", "8.5in"] {
-            assert_eq!(css_length_to_typst(input, &ctx()).unwrap(), input);
+            assert_eq!(css_length_to_typst(input, &ctx()).unwrap().literal, input);
         }
     }
 
     #[test]
     fn bare_zero_becomes_zero_pt() {
-        assert_eq!(css_length_to_typst("0", &ctx()).unwrap(), "0pt");
+        assert_eq!(css_length_to_typst("0", &ctx()).unwrap().literal, "0pt");
     }
 
     #[test]
     fn converts_px_at_three_quarters() {
-        assert_eq!(css_length_to_typst("16px", &ctx()).unwrap(), "12pt");
+        assert_eq!(css_length_to_typst("16px", &ctx()).unwrap().literal, "12pt");
     }
 
     #[test]
     fn resolves_rem_against_root_font_size() {
         // rem 不能退化成 em：em 在 set text 内解析当前字号，根字号语义会丢
-        assert_eq!(css_length_to_typst("2rem", &ctx()).unwrap(), "32pt");
+        assert_eq!(css_length_to_typst("2rem", &ctx()).unwrap().literal, "32pt");
     }
 
     #[test]
     fn resolves_percentage_against_content_width() {
-        assert_eq!(css_length_to_typst("50%", &ctx()).unwrap(), "221.1024pt");
+        assert_eq!(
+            css_length_to_typst("50%", &ctx()).unwrap().literal,
+            "221.1024pt"
+        );
     }
 
     #[test]
     fn rejects_unknown_unit() {
         assert!(css_length_to_typst("3vh", &ctx()).is_err());
+    }
+
+    #[test]
+    fn resolves_value_pt_for_arithmetic() {
+        // value_pt 供调用方做算术，不再对 literal 二次 split_number_unit。
+        assert_eq!(css_length_to_typst("16pt", &ctx()).unwrap().value_pt, 16.0);
+        assert_eq!(
+            css_length_to_typst("10mm", &ctx()).unwrap().value_pt,
+            10.0 * 72.0 / 25.4
+        );
+        assert_eq!(css_length_to_typst("16px", &ctx()).unwrap().value_pt, 12.0);
+        assert_eq!(css_length_to_typst("2rem", &ctx()).unwrap().value_pt, 32.0);
+        // value_pt 是精确值；literal 才经过 number_literal 四舍五入（221.1024pt）。
+        assert_eq!(
+            css_length_to_typst("50%", &ctx()).unwrap().value_pt,
+            0.5 * 442.204724409
+        );
+        // em 按根字号折算（与 set text 在 show heading 块内的求值一致）
+        assert_eq!(css_length_to_typst("2em", &ctx()).unwrap().value_pt, 32.0);
     }
 
     #[test]

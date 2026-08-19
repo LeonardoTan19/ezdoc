@@ -60,6 +60,7 @@ export function usePdfExport() {
         const result = await trackedInvoke<ExportPdfResult>("export_pdf", {
           markdown: content,
           config: currentRule,
+          preambleEpoch: useRuleStore.getState().preambleEpoch,
           outputPath,
         })
         window.alert(t("pdfExport.success", { path: result.outputPath }))
