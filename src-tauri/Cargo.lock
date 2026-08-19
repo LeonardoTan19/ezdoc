@@ -4967,10 +4967,13 @@ dependencies = [
 name = "tauri-native"
 version = "0.2.2"
 dependencies = [
+ "clap",
  "comrak",
+ "fontconfig-parser",
  "log",
  "serde",
  "serde_json",
+ "serde_yaml",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

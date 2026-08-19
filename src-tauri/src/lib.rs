@@ -66,11 +66,14 @@ pub fn run() {
         // TypstEngine 使用 `Arc<FontStore>` + per-request world，compile 是
         // `&self`，因此直接 manage `Arc<TypstEngine>` 即可并发调用，不再用
         // Mutex 串行化。font_dirs 暂无配置入口 → 空（系统字体兜底）；
-        // document_dir 暂取进程目录作占位。`new` 立即返回：系统字体扫描
-        // （~27s debug）在后台线程跑，同步扫描会堵住窗口创建。
-        .manage(Arc::new(typesetting::engine::TypstEngine::new(
+        // document_dir 暂取进程目录作占位。`new_with_font_cache` 立即返回：
+        // 系统字体扫描（~18-27s debug）在后台线程跑，同步扫描会堵住窗口创建；
+        // 扫描结果落磁盘缓存（`fonts::default_font_cache_path`），之后的启动
+        // 直接读缓存还原，毫秒级可用。
+        .manage(Arc::new(typesetting::engine::TypstEngine::new_with_font_cache(
             &[],
             std::env::current_dir().unwrap_or_default(),
+            typesetting::fonts::default_font_cache_path(),
         )))
         .on_page_load(|webview, payload| {
             if webview.label() == "main" && matches!(payload.event(), PageLoadEvent::Finished) {

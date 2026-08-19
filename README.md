@@ -58,7 +58,7 @@ bunx vitest run -t "test name"            # 按名称过滤
 cargo test -p tauri-native                # 含渲染几何回归（真编译 + 量墨迹位置）
 
 # CLI（typesetting 核心独立入口）
-cargo run --manifest-path src-tauri/Cargo.toml -p tauri-native --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
+cargo run --manifest-path src-tauri/Cargo.toml -p tauri-native --bin ezdoc-cli -- <input.md> <rule-config.yaml> <output.pdf>
 ```
 
 ## 架构概览

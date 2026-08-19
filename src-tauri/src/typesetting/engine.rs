@@ -1,6 +1,5 @@
 //! TypstEngine：共享字体库 + 编译 + 逐页 SVG 缓存 + revision（spec §4）。
 //! 编译是 `&self`，可被 Tauri command / CLI / server 并发调用。
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -71,20 +70,29 @@ pub struct TypstEngine {
     revision: AtomicU64,
     /// 逐页 SVG 缓存：只读请求走 RwLock，编译线程并发写入时用 extend 合入。
     svg_cache: RwLock<HashMap<(usize, String), Vec<u8>>>,
-    /// 规则 → 序言缓存（键 = 配置指纹）。规则在预览期间几乎不变，
-    /// 而每次按键都会重跑 generate_preamble；指纹相同就跳过，后端自己
-    /// 判断配置是否变化，不信任调用方递增的 epoch。
+    /// 规则 → 序言缓存（键 = 配置指纹）：指纹相同就跳过生成，后端自行判断
+    /// 配置是否变化，不信任调用方递增的 epoch。
     preamble_cache: Mutex<Option<(String, String)>>,
 }
 
 impl TypstEngine {
-    /// 立即返回：字体扫描交给后台线程。同步扫描会堵在 Builder 链（事件循环
-    /// 之前），窗口在扫完前根本不创建。
+    /// 不带磁盘缓存的构造（测试 / 单次 CLI；桌面应用应走 `new_with_font_cache`）。
     pub fn new(font_dirs: &[PathBuf], document_dir: PathBuf) -> Self {
+        Self::new_with_font_cache(font_dirs, document_dir, None)
+    }
+
+    /// 立即返回：字体扫描交给后台线程，同步扫描会堵在 Builder 链、窗口根本
+    /// 不创建。`font_cache_path` 为 Some 时启用磁盘缓存（`fonts::load_font_store_with_cache`），
+    /// 首次全量扫描并写缓存，之后读缓存还原（~18-27s → 毫秒级），字体文件变化自动失效重扫。
+    pub fn new_with_font_cache(
+        font_dirs: &[PathBuf],
+        document_dir: PathBuf,
+        font_cache_path: Option<PathBuf>,
+    ) -> Self {
         let dirs = font_dirs.to_vec();
         let scan_dirs = dirs.clone();
         let pending_fonts = Some(std::thread::spawn(move || {
-            Arc::new(fonts::load_font_store(&scan_dirs))
+            Arc::new(fonts::load_font_store_with_cache(&scan_dirs, font_cache_path.as_deref()))
         }));
         Self {
             font_state: Mutex::new(FontState::Pending(pending_fonts)),
@@ -96,8 +104,8 @@ impl TypstEngine {
         }
     }
 
-    /// 确保字体库就绪，返回共享 `Arc<FontStore>`。可被多线程并发调用：
-    /// 首次扫描期间持有 `font_state` 锁，其他线程会等待，不会重复全量扫描。
+    /// 确保字体库就绪，返回共享 `Arc<FontStore>`。并发调用安全：首次扫描期间
+    /// 持有 `font_state` 锁，其他线程等待，不会重复全量扫描。
     fn ensure_fonts(&self) -> Result<Arc<FontStore>, EngineError> {
         let mut state = self.font_state.lock().map_err(|_| EngineError::FontScan)?;
         match &mut *state {
@@ -118,15 +126,14 @@ impl TypstEngine {
         }
     }
 
-    /// 规则声明的字体名在本机找不找得到。复用常驻 FontStore —— 曾经每次调用都
-    /// 全量重扫一遍（~27s/次）。
+    /// 规则声明的字体名在本机找不找得到；复用常驻 FontStore，不重扫。
     pub fn lookup_fonts(&self, names: &[String]) -> Result<Vec<fonts::FontLookup>, EngineError> {
         let store = self.ensure_fonts()?;
         Ok(fonts::lookup_in_book(store.book(), names))
     }
 
-    /// 规则 → 序言，按配置指纹缓存。配置内容没变就复用，变了重新生成；
-    /// 指纹由 `serde_json::to_string(config)` 计算，避免前端漏传/错传 epoch。
+    /// 规则 → 序言，按配置指纹缓存（`serde_json::to_string(config)` 计算），
+    /// 避免前端漏传/错传 epoch。
     pub fn preamble_for(
         &self,
         config: &crate::typesetting::rule::RuleConfig,
@@ -146,8 +153,7 @@ impl TypstEngine {
         Ok(preamble)
     }
 
-    /// Markdown + 规则配置 → 完整 Typst 源码（序言 + 正文）。
-    /// 预览与 PDF 导出共用同一入口，避免两处重复拼装。
+    /// Markdown + 规则配置 → 完整 Typst 源码（序言 + 正文）；预览与导出共用。
     pub fn build_source(
         &self,
         markdown: &str,
@@ -163,8 +169,8 @@ impl TypstEngine {
         Self::new(&font_dirs, document_dir)
     }
 
-    /// 编译整份源码（序言 + 正文）→ PagedDocument + 警告。预览与 PDF 导出
-    /// 共用此入口，导出直接走 typst_pdf，不进 SVG 缓存。
+    /// 编译整份源码（序言 + 正文）→ PagedDocument + 警告。预览与导出共用，
+    /// 导出直接走 typst_pdf，不进 SVG 缓存。
     pub fn compile_document(
         &self,
         source: &str,
@@ -237,8 +243,7 @@ impl TypstEngine {
     }
 }
 
-/// 计算规则配置的缓存指纹。
-/// 使用完整 JSON 串：结构字段有序、BTreeMap 有序，同一配置序列化结果稳定。
+/// 规则配置缓存指纹：完整 JSON 串（字段有序），同一配置序列化结果稳定。
 fn config_fingerprint(config: &crate::typesetting::rule::RuleConfig) -> String {
     serde_json::to_string(config).unwrap_or_default()
 }
@@ -280,8 +285,7 @@ mod tests {
 
     #[test]
     fn new_does_not_block_on_font_scanning() {
-        // 系统字体扫描实测 ~27s，此前跑在 Builder 链上会堵住窗口创建；
-        // 构造必须立即返回，扫描挪到后台线程。
+        // 系统字体扫描实测 ~27s，此前跑在 Builder 链上会堵住窗口创建。
         let t0 = std::time::Instant::now();
         let _engine = TypstEngine::new_for_test(vec![], PathBuf::from("/tmp"));
         let elapsed = t0.elapsed();
@@ -293,9 +297,8 @@ mod tests {
 
     #[test]
     fn compile_succeeds_for_every_heading_level() {
-        // 回归：`show heading` 是惰性求值，正文不含标题时坏规则不触发。
-        // compile_produces_pages 的正文没有标题，所以 `block(align:)`
-        // 这类非法参数一直溜过测试 —— 每一级标题都必须真的编译一次。
+        // 回归：`show heading` 是惰性求值，正文不含标题时坏规则不触发，
+        // 因此每一级标题都必须真的编译一次。
         let config = gb_rule();
         let preamble = generate_preamble(&config).unwrap();
         let body = "# 一级\n\n## 二级\n\n### 三级\n\n#### 四级\n\n正文\n";
