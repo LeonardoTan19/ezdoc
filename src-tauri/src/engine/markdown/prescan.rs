@@ -1,7 +1,7 @@
 //! 块级预扫描（spec §8 第 1 层）：comrak 不认识 `:::`，需先把容器区间切出来，
 //! 把内容递归喂回；`disabledSyntax` 并入这里。
 
-use crate::typesetting::rule::ParserConfig;
+use crate::engine::rule::ParserConfig;
 
 #[derive(Debug, PartialEq)]
 pub enum Segment {
@@ -12,7 +12,9 @@ pub enum Segment {
 
 #[derive(Debug)]
 pub enum PrescanError {
-    UnterminatedContainer(String),
+    // 缺闭合的容器按设计回退 Text（findings §6.1），不是错误，故无对应变体。
+    // 字段经 emit 层 `{e:?}` 进错误信息（dead_code 分析有意忽略 Debug derive）。
+    #[allow(dead_code)]
     InvalidDescriptor(String),
 }
 
@@ -261,7 +263,7 @@ fn collect_container(lines: &[&str], start: usize) -> (Vec<String>, bool, usize)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::typesetting::rule::ParserConfig;
+    use crate::engine::rule::ParserConfig;
 
     fn parser() -> ParserConfig {
         // 用内置规则 gb-t-33476 的 parser 段；这里构造最小默认。

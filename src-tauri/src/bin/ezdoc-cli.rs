@@ -3,17 +3,17 @@
 //! 用法：
 //!   ezdoc-cli <input.md> <rule-config.yaml> <output.pdf>
 //!
-//! 这是 typesetting 核心脱离 Tauri 后的第一个独立入口；后续 server / 批量
-//! 转换都可以基于 `typesetting::service` 继续扩展。
+//! 这是排版引擎脱离 Tauri 后的第一个独立入口；后续 server / 批量转换都可以
+//! 基于 `engine::Engine` + `engine::export` 继续扩展。本 bin 把
+//! `tauri_native_lib` 当外部库用，只能触到 engine 的公共表面 —— 它能编译
+//! 本身就是分层自洽的验证。引擎只产字节，落盘是本适配层的职责。
 //!
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use tauri_native_lib::typesetting::engine::TypstEngine;
-use tauri_native_lib::typesetting::rule::RuleConfig;
-use tauri_native_lib::typesetting::service;
+use tauri_native_lib::engine::{export, Engine, RuleConfig};
 
 /// 把 Markdown + 规则 YAML 编译成 PDF。
 #[derive(Parser, Debug)]
@@ -54,21 +54,27 @@ fn main() -> ExitCode {
         }
     };
 
-    // 桌面端与 CLI 共用同一磁盘缓存：CLI 首次运行全量扫描并写缓存，
-    // 之后每次运行直接读缓存还原（毫秒级），省掉 ~18-27s 的系统字体扫描。
-    let mut engine = TypstEngine::new_with_font_cache(
-        &[],
-        std::env::current_dir().unwrap_or_default(),
-        tauri_native_lib::typesetting::fonts::default_font_cache_path(),
-    );
-    match service::export_pdf(&mut engine, &markdown, &config, Path::new(&cli.output)) {
-        Ok(bytes) => {
-            println!("wrote {bytes} bytes to {}", cli.output.display());
-            ExitCode::SUCCESS
-        }
+    // 桌面端与 CLI 共用同一磁盘字体缓存（Engine::new 内部决定路径）：
+    // CLI 首次运行全量扫描并写缓存，之后每次运行毫秒级还原。
+    let engine = Engine::new(&[], std::env::current_dir().unwrap_or_default());
+    let doc = match engine.compile(&markdown, &config) {
+        Ok(doc) => doc,
         Err(e) => {
-            eprintln!("export failed: {e}");
-            ExitCode::FAILURE
+            eprintln!("compile failed: {e}");
+            return ExitCode::FAILURE;
         }
+    };
+    let bytes = match export::pdf::to_pdf(&doc) {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            eprintln!("pdf export failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(e) = std::fs::write(&cli.output, &bytes) {
+        eprintln!("failed to write {}: {e}", cli.output.display());
+        return ExitCode::FAILURE;
     }
+    println!("wrote {} bytes to {}", bytes.len(), cli.output.display());
+    ExitCode::SUCCESS
 }

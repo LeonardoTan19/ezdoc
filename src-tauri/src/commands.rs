@@ -1,11 +1,14 @@
 //! Tauri command 适配层。
 //!
-//! 只做薄封装：从 `State` 取共享引擎、调用 `typesetting::service`，
-//! 把 `TypesettingError` 映射成前端可消费的 `CommandError { code, message }`。
+//! 只做薄封装：从 `State` 取共享 `Engine` / `PreviewSession`、组合门面方法，
+//! 把 `EngineError` 映射成前端可消费的 `CommandError { code, message }`。
+//! 文件 I/O（导出落盘）也在这一层，引擎只产字节。
 
 use std::sync::Arc;
 
-use crate::typesetting::{self, engine, fonts};
+use crate::engine::{
+    export, Engine, EngineError, FontLookup, PageManifest, PreviewSession, RuleConfig,
+};
 
 /// Tauri command 的统一错误返回。`code` 给前端做 i18n 映射，`message` 给日志/详情。
 #[derive(Debug, serde::Serialize)]
@@ -17,18 +20,21 @@ pub struct CommandError {
 
 impl CommandError {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self {
+            code,
+            message: message.into(),
+        }
     }
 }
 
-impl From<typesetting::error::TypesettingError> for CommandError {
-    fn from(e: typesetting::error::TypesettingError) -> Self {
+impl From<EngineError> for CommandError {
+    fn from(e: EngineError) -> Self {
         let code = match &e {
-            typesetting::error::TypesettingError::Preamble(_)
-            | typesetting::error::TypesettingError::Emit(_)
-            | typesetting::error::TypesettingError::Compile(_) => "COMPILE_FAILED",
-            typesetting::error::TypesettingError::Pdf(_) => "PDF_GENERATE_FAILED",
-            typesetting::error::TypesettingError::Write(_) => "WRITE_FAILED",
+            EngineError::Preamble(_)
+            | EngineError::Emit(_)
+            | EngineError::Compile(_)
+            | EngineError::FontScan => "COMPILE_FAILED",
+            EngineError::Pdf(_) => "PDF_GENERATE_FAILED",
         };
         Self::new(code, e.to_string())
     }
@@ -39,40 +45,44 @@ impl From<typesetting::error::TypesettingError> for CommandError {
 /// revision 单调递增，前端据此丢弃过期响应（spec §3）。
 #[tauri::command]
 pub fn preview_compile(
-    state: tauri::State<Arc<engine::TypstEngine>>,
+    state: tauri::State<Arc<PreviewSession>>,
     markdown: String,
-    config: crate::typesetting::rule::RuleConfig,
-) -> Result<engine::PageManifest, CommandError> {
-    typesetting::service::compile_preview(&state, &markdown, &config).map_err(CommandError::from)
+    config: RuleConfig,
+) -> Result<PageManifest, CommandError> {
+    state
+        .compile(&markdown, &config)
+        .map_err(CommandError::from)
 }
 
-/// 检查规则声明的字体名在本机找不找得到。走常驻 `TypstEngine` 的 FontStore，
+/// 检查规则声明的字体名在本机找不找得到。走常驻 `Engine` 的 FontManager，
 /// 不再收 `font_dirs` 每次重扫（~27s）。
 #[tauri::command]
 pub fn list_fonts(
-    state: tauri::State<Arc<engine::TypstEngine>>,
+    state: tauri::State<Arc<Engine>>,
     names: Vec<String>,
-) -> Result<Vec<fonts::FontLookup>, CommandError> {
-    typesetting::service::lookup_fonts(&state, &names).map_err(CommandError::from)
+) -> Result<Vec<FontLookup>, CommandError> {
+    state.lookup_fonts(&names).map_err(CommandError::from)
 }
 
-/// 导出 PDF：markdown + RuleConfig → 与预览同一编译管线 → typst_pdf → 写文件。
-/// 页面尺寸/边距/方向由 RuleConfig 决定，所见即所得。
+/// 导出 PDF：markdown + RuleConfig → 与预览同一编译管线 → `export::pdf` →
+/// 本层写文件。页面尺寸/边距/方向由 RuleConfig 决定，所见即所得。
 #[tauri::command]
 pub fn export_pdf(
-    state: tauri::State<Arc<engine::TypstEngine>>,
+    state: tauri::State<Arc<Engine>>,
     markdown: String,
-    config: crate::typesetting::rule::RuleConfig,
+    config: RuleConfig,
     output_path: String,
 ) -> Result<ExportPdfResult, CommandError> {
-    let bytes_written = typesetting::service::export_pdf(
-        &state,
-        &markdown,
-        &config,
-        std::path::Path::new(&output_path),
-    )
-    .map_err(CommandError::from)?;
-    Ok(ExportPdfResult { output_path, bytes_written })
+    let doc = state
+        .compile(&markdown, &config)
+        .map_err(CommandError::from)?;
+    let bytes = export::pdf::to_pdf(&doc).map_err(CommandError::from)?;
+    std::fs::write(&output_path, &bytes)
+        .map_err(|e| CommandError::new("WRITE_FAILED", e.to_string()))?;
+    Ok(ExportPdfResult {
+        output_path,
+        bytes_written: bytes.len() as u64,
+    })
 }
 
 #[derive(Debug, serde::Serialize)]

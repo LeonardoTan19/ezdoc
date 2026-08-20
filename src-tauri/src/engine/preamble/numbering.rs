@@ -5,7 +5,7 @@
 //! 算法在 Rust 侧用查表数组 + 索引函数落成 Typst 编号，查表上界
 //! `NUMBER_TABLE_LIMIT`，超出由 `ezdoc-num-page` 回落阿拉伯数字。
 
-use crate::typesetting::rule::{ContentConfig, PaginationConfig, ParserConfig};
+use crate::engine::rule::{ContentConfig, PaginationConfig, ParserConfig};
 use std::collections::BTreeSet;
 
 /// 查表上界。超出回落阿拉伯数字。
@@ -297,7 +297,7 @@ pub fn render_numbering_functions<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::typesetting::rule::RuleConfig;
+    use crate::engine::rule::RuleConfig;
     use std::collections::BTreeMap;
 
     fn fixture() -> BTreeMap<String, Vec<String>> {

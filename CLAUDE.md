@@ -39,9 +39,8 @@ Preview rendering is **Typst inside Rust**: TS owns the editor and rule config; 
 
 ```
 markdown → preview_compile IPC ({ markdown, config })
-         → Rust: preamble::generate_preamble(config)
-                 + markdown::{prescan, emit} (comrak → Typst source)
-                 + TypstEngine::compile (typst → PagedDocument → per-page SVG cache)
+         → Rust: Engine::compile (preamble + markdown emit → typst → CompiledDocument)
+                 → export::svg::to_svg_pages → PreviewSession per-page SVG cache
          → PageManifest → A4 preview <img src="ezdoc-page://N?v=hash"> (protocol reads cache)
 ```
 
@@ -53,17 +52,22 @@ Pure TS, no UI deps; `src/engine/index.ts` is the sole public API. Single source
 - `rule.rs` is a hand-written serde mirror (no codegen); parity test keeps fixture `src/engine/schema/test/rule-config-full.json` and the Rust structs in sync — change both sides together.
 - Engine errors are i18n-free `ValidationErrorCode`/`ParseErrorCode`; app translates via `ERROR_CODE_TO_I18N_KEY`.
 
-### Typesetting (`src-tauri/src/typesetting/`)
+### Typesetting engine (`src-tauri/src/engine/`)
+
+Pure Rust, no Tauri deps; `mod.rs` is the entire public surface, layered by abstraction level: capability (`Engine`), export (`export::*` pure functions), session (`PreviewSession`). Internal packages are private — `ezdoc-cli` consumes the crate as an external library, which enforces the layering at compile time. The engine only produces bytes/strings; file I/O (writing PDFs, protocol responses) belongs to the adapter layer.
 
 - `preamble/` — `RuleConfig` → Typst preamble (`content.rs` text/par/heading rules; `page.rs` page/pagination; `numbering.rs` shared heading+page numbering; `value.rs` CSS → Typst values).
 - `markdown/` — `prescan.rs` cuts `:::` containers + `disabledSyntax`; `emit.rs` comrak AST → Typst source with escaping.
-- `world.rs` / `engine.rs` — pure-Rust resident engine: shared `Arc<FontStore>` + per-compile `World`, `&self` compile → `PagedDocument`, per-page SVG cache (RwLock).
-- `service.rs` — pure service API (`compile_preview`, `export_pdf`, `lookup_fonts`) used by Tauri commands, CLI, and future server.
+- `compiler/` — `Compiler` (`build_source`, `compile` → opaque `CompiledDocument`; preamble cache keyed by config fingerprint) + `world.rs` (shared `Arc<FontStore>` + per-compile `World`, `&self` concurrency).
+- `export/` — stateless pure functions per format, consuming `CompiledDocument`: `pdf::to_pdf` → bytes, `svg::to_svg_pages` → per-page strings + dimensions. No I/O; new formats add a submodule without touching the compiler.
+- `preview/` — `PreviewSession` holds `Arc<Engine>` + per-page SVG cache (RwLock) + monotonic revision; session state, not an engine capability (CLI skips it, future server creates one per client).
+- `fonts/` — `FontManager`: background scan thread + disk cache; `Engine::lookup_fonts` resolves rule font names.
 - `geometry_test.rs` — render-level regression: compile real docs, walk `Frame` items, assert ink geometry; extend for typesetting changes rather than only string-asserting the preamble.
 
-Tauri adapters live outside `typesetting/`:
-- `src-tauri/src/commands.rs` — `preview_compile`, `list_fonts`, `export_pdf`.
-- `src-tauri/src/protocol.rs` — `ezdoc-page://N?v=hash` serves cached SVG bytes (no IPC); page number is the URI host.
+Tauri adapters live outside `engine/`:
+- `src-tauri/src/commands.rs` — `preview_compile` (via `PreviewSession`), `list_fonts`, `export_pdf` (compile + `export::pdf::to_pdf` + `fs::write` here).
+- `src-tauri/src/protocol.rs` — `ezdoc-page://N?v=hash` serves SVG bytes from the `PreviewSession` cache (no IPC); page number is the URI host.
+- `src-tauri/src/lib.rs` — manages `Arc<Engine>` and `Arc<PreviewSession>` as separate Tauri state.
 
 ### App layer & Tauri
 

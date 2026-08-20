@@ -4,7 +4,7 @@ use comrak::nodes::{AstNode, NodeValue};
 use comrak::{parse_document, Arena, Options};
 
 use super::prescan::{prescan, Segment};
-use crate::typesetting::rule::ParserConfig;
+use crate::engine::rule::ParserConfig;
 
 #[derive(Debug)]
 pub enum EmitError {
@@ -298,7 +298,7 @@ fn variant_name(v: &NodeValue) -> String {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
-    use crate::typesetting::rule::ParserConfig;
+    use crate::engine::rule::ParserConfig;
 
     fn parser() -> ParserConfig {
         // local_style_aliases 是 BTreeMap（rule.rs:245），不是 Option。

@@ -4,11 +4,13 @@ pub mod numbering;
 pub mod page;
 pub mod value;
 
-use crate::typesetting::preamble::content::{render_body_rules, render_heading_rules};
-use crate::typesetting::preamble::numbering::render_numbering_functions;
-use crate::typesetting::preamble::page::{render_page_rule, PreambleError};
-use crate::typesetting::preamble::value::{css_length_to_pt, split_number_unit, LengthContext};
-use crate::typesetting::rule::{
+pub use page::PreambleError;
+
+use crate::engine::preamble::content::{render_body_rules, render_heading_rules};
+use crate::engine::preamble::numbering::render_numbering_functions;
+use crate::engine::preamble::page::render_page_rule;
+use crate::engine::preamble::value::{css_length_to_pt, split_number_unit, LengthContext};
+use crate::engine::rule::{
     CssLength, PaginationAnchor, PaginationConfig, PaginationPositionConfig,
     PaginationStyleConfig, PaginationStyleColors, RuleConfig, TextFontConfig,
 };
@@ -141,12 +143,12 @@ pub fn generate_preamble(config: &RuleConfig) -> Result<String, PreambleError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::typesetting::rule::RuleConfig;
+    use crate::engine::rule::RuleConfig;
 
     /// 从共享 fixture 解析内置规则。preamble 各测试模块（content/page/numbering）
     /// 各自的 `fn gb_rule()` 也是这套模式；此处照抄，路径同 rule.rs:327 的 FULL 常量。
     fn gb_rule() -> RuleConfig {
-        // 本文件在 src-tauri/src/typesetting/preamble/，比 rule.rs 深一级，需 4 个 ../。
+        // 本文件在 src-tauri/src/engine/preamble/，比 rule.rs 深一级，需 4 个 ../。
         serde_json::from_str(
             include_str!("../../../../src/engine/schema/test/rule-config-full.json"),
         )

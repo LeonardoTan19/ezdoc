@@ -10,15 +10,15 @@ use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt};
 
-use typst_kit::fonts::FontStore;
 #[cfg(test)]
-use super::fonts;
+use crate::engine::fonts;
+use typst_kit::fonts::FontStore;
 
 pub struct EzdocWorld {
     pub library: LazyHash<Library>,
     pub book: LazyHash<FontBook>,
     font_store: Arc<FontStore>, // typst-kit 懒加载（P3：不预建 Vec<Font>），跨编译共享
-    pub source: Source,    // main 是内存中的 markdown，不走文件
+    pub source: Source,         // main 是内存中的 markdown，不走文件
     pub document_dir: PathBuf,
 }
 
@@ -43,7 +43,11 @@ impl EzdocWorld {
 
     #[cfg(test)]
     pub fn new_for_test(markdown: &str, font_dirs: Vec<PathBuf>, document_dir: PathBuf) -> Self {
-        Self::new(markdown, Arc::new(fonts::load_font_store(&font_dirs)), document_dir)
+        Self::new(
+            markdown,
+            Arc::new(fonts::load_font_store(&font_dirs)),
+            document_dir,
+        )
     }
 }
 
@@ -62,7 +66,9 @@ impl typst::World for EzdocWorld {
         if id == self.source.id() {
             Ok(self.source.clone())
         } else {
-            Err(FileError::NotFound(PathBuf::from(id.vpath().get_without_slash())))
+            Err(FileError::NotFound(PathBuf::from(
+                id.vpath().get_without_slash(),
+            )))
         }
     }
 
@@ -98,21 +104,22 @@ mod tests {
 
     #[test]
     fn world_file_rejects_parent_escape() {
-        let world =
-            EzdocWorld::new_for_test("hello", vec![], PathBuf::from("/documents/proj"));
+        let world = EzdocWorld::new_for_test("hello", vec![], PathBuf::from("/documents/proj"));
         // `..` 上跳在 VirtualPath 构造层就被拒（typst 正规化：空根 pop 失败 →
         // PathError::Escapes），file() 里的 `..` 检查是纵深防御。断言构造失败，
         // 并验证目录内不存在的路径也返回 NotFound。
         assert!(VirtualPath::new("../secret.png").is_err());
-        let id = RootedPath::new(VirtualRoot::Project, VirtualPath::new("secret.png").unwrap())
-            .intern();
+        let id = RootedPath::new(
+            VirtualRoot::Project,
+            VirtualPath::new("secret.png").unwrap(),
+        )
+        .intern();
         assert!(world.file(id).is_err());
     }
 
     #[test]
     fn world_file_allows_subdir() {
-        let dir =
-            std::env::temp_dir().join(format!("ezdoc-world-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ezdoc-world-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub/a.png"), b"PNG").unwrap();
         let world = EzdocWorld::new_for_test("x", vec![], dir.clone());

@@ -6,7 +6,7 @@ use super::value::{
     paragraph_spacing_to_typst, parse_line_height, split_number_unit, LengthContext, LineHeight,
     ValueError,
 };
-use crate::typesetting::rule::{ContentConfig, ContentItemConfig, ParserConfig};
+use crate::engine::rule::{ContentConfig, ContentItemConfig, ParserConfig};
 
 /// CSS `line-height`（总行高）→ Typst `leading`（行盒空隙）。
 ///
@@ -324,7 +324,7 @@ pub fn render_heading_rules(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::typesetting::rule::RuleConfig;
+    use crate::engine::rule::RuleConfig;
 
     fn gb_rule() -> RuleConfig {
         let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.json");
@@ -448,9 +448,9 @@ mod tests {
         // before/after 非零时，v0.1 相邻块 margin 折叠取较大者，叠在 leading 上。
         let mut rule = gb_rule();
         rule.content.body.paragraph.spacing.before =
-            crate::typesetting::rule::CssParagraphSpacing("1lines".into());
+            crate::engine::rule::CssParagraphSpacing("1lines".into());
         rule.content.body.paragraph.spacing.after =
-            crate::typesetting::rule::CssParagraphSpacing("0lines".into());
+            crate::engine::rule::CssParagraphSpacing("0lines".into());
         let out = render_body_rules(&rule.content.body, &ctx()).unwrap();
         assert!(out.contains("spacing: 12.95pt + 28.95pt"), "{out}");
     }

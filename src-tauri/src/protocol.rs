@@ -1,4 +1,4 @@
-//! ezdoc-page:// 自定义协议（spec §4 / D4）：从 TypstEngine 缓存取 SVG 字节。
+//! ezdoc-page:// 自定义协议（spec §4 / D4）：从 PreviewSession 缓存取 SVG 字节。
 //!
 //! URL 形如 `ezdoc-page://<page>?v=<hash>`。webview 按 URL 缓存（spec §3）：
 //! 改动只在末页时，前 N−1 页 URL 不变 → 零字节重取。
@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use tauri::Manager;
 
-/// 注册 `ezdoc-page://` 协议。handler 直接读共享引擎的 SVG 缓存，
+use crate::engine::PreviewSession;
+
+/// 注册 `ezdoc-page://` 协议。handler 直接读共享预览会话的缓存，
 /// 不与编译操作串行。
 pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.register_uri_scheme_protocol("ezdoc-page", |ctx, request| {
@@ -31,10 +33,8 @@ pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
             .map(|(_, v)| v.to_owned())
             .unwrap_or_default();
 
-        let engine = ctx
-            .app_handle()
-            .state::<Arc<crate::typesetting::engine::TypstEngine>>();
-        match engine.svg_for(page, &hash) {
+        let preview = ctx.app_handle().state::<Arc<PreviewSession>>();
+        match preview.svg_for(page, &hash) {
             Some(bytes) => tauri::http::Response::builder()
                 .status(200)
                 .header("Content-Type", "image/svg+xml")

@@ -1,0 +1,91 @@
+//! 排版引擎：Markdown + RuleConfig → Typst 源码 → 编译产物 → 导出。
+//!
+//! 本模块保持纯 Rust，不依赖 Tauri。这个文件就是全部公共表面，按抽象层次
+//! 分三块：
+//! - 能力层：`Engine` 门面（`compile` 产出不透明 `CompiledDocument`、
+//!   `lookup_fonts`）；
+//! - 导出层：`export::pdf` / `export::svg` 的无状态纯函数，吃
+//!   `CompiledDocument` 吐字节/字符串，不做 I/O；
+//! - 会话层：`PreviewSession` 持 `Arc<Engine>`，包逐页缓存 + revision。
+//!
+//! compiler / fonts / markdown / preamble 都是内部实现包，越层引用会直接
+//! 编译失败（`ezdoc-cli` 作为独立 bin target 把本 crate 当外部库用，天然
+//! 验证公共表面自洽）。I/O 策略（落盘、协议响应、流式返回）归适配层：
+//! Tauri command 在 `src-tauri/src/commands.rs`，自定义协议在
+//! `src-tauri/src/protocol.rs`；CLI / server 自行组合 `Engine` + `export`。
+
+mod compiler;
+mod error;
+pub mod export;
+mod fonts;
+#[cfg(test)]
+mod geometry_test;
+mod markdown;
+mod preamble;
+mod preview;
+// rule 是 TS 侧 Zod schema 的 serde 镜像，全部类型都是刻意的公共契约
+// （parity test 锚定），整体保持 pub。
+pub mod rule;
+
+pub use compiler::CompiledDocument;
+pub use error::EngineError;
+pub use fonts::FontLookup;
+pub use markdown::EmitError;
+pub use preamble::PreambleError;
+pub use preview::{Diagnostic, PageManifest, PreviewSession};
+pub use rule::RuleConfig;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use compiler::Compiler;
+use fonts::FontManager;
+
+/// 排版引擎门面：字体管理 + 常驻编译器。内部全是 `&self` 并发模型
+/// （`Arc<FontStore>` + per-request world），可以放进 `Arc` 被并发调用。
+/// 预览会话状态不在这里：见 `PreviewSession`。
+pub struct Engine {
+    fonts: Arc<FontManager>,
+    compiler: Compiler,
+}
+
+impl Engine {
+    /// 桌面应用与 CLI 共用的构造：字体扫描在后台线程跑、结果落磁盘缓存
+    /// （`fonts::default_font_cache_path`），构造立即返回，缓存命中时毫秒级可用。
+    pub fn new(font_dirs: &[PathBuf], document_dir: PathBuf) -> Self {
+        let fonts = Arc::new(FontManager::new(
+            font_dirs,
+            fonts::default_font_cache_path(),
+        ));
+        Self {
+            compiler: Compiler::new(fonts.clone(), document_dir),
+            fonts,
+        }
+    }
+
+    /// Markdown + RuleConfig → 编译产物；`export` 层各函数消费它。
+    /// 预览与导出共用这一个入口，同一产物可以做多格式导出。
+    pub fn compile(
+        &self,
+        markdown: &str,
+        config: &RuleConfig,
+    ) -> Result<CompiledDocument, EngineError> {
+        let source = self.compiler.build_source(markdown, config)?;
+        self.compiler.compile(&source)
+    }
+
+    /// 查询规则声明的字体名在本机是否可用。
+    pub fn lookup_fonts(&self, names: &[String]) -> Result<Vec<FontLookup>, EngineError> {
+        self.fonts.lookup(names)
+    }
+
+    /// 不带磁盘字体缓存、不扫额外目录的构造：仅测试用。
+    #[cfg(test)]
+    pub(crate) fn new_for_test(document_dir: PathBuf) -> Self {
+        let fonts = Arc::new(FontManager::new(&[], None));
+        Self {
+            compiler: Compiler::new(fonts.clone(), document_dir),
+            fonts,
+        }
+    }
+}

@@ -4,14 +4,8 @@ use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_opener::OpenerExt;
 
 mod commands;
+pub mod engine;
 mod protocol;
-pub mod typesetting;
-
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
 
 fn external_navigation_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::<R>::new("external-navigation")
@@ -56,25 +50,26 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(external_navigation_plugin())
         .invoke_handler(tauri::generate_handler![
-            greet,
             commands::list_fonts,
             commands::preview_compile,
             commands::export_pdf
         ]);
 
+    // Engine 内部是 `&self` 并发模型（Arc<FontStore> + per-request world），
+    // 直接 manage `Arc<Engine>` 即可并发调用。构造立即返回：系统字体扫描
+    // （~18-27s debug）在后台线程跑并落磁盘缓存，之后的启动毫秒级可用。
+    // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
+    let engine = Arc::new(engine::Engine::new(
+        &[],
+        std::env::current_dir().unwrap_or_default(),
+    ));
+    // 预览会话（逐页 SVG 缓存 + revision）与引擎分离管理：
+    // preview_compile command 与 ezdoc-page 协议共享同一个会话。
+    let preview = Arc::new(engine::PreviewSession::new(engine.clone()));
+
     protocol::register_protocol(builder)
-        // TypstEngine 使用 `Arc<FontStore>` + per-request world，compile 是
-        // `&self`，因此直接 manage `Arc<TypstEngine>` 即可并发调用，不再用
-        // Mutex 串行化。font_dirs 暂无配置入口 → 空（系统字体兜底）；
-        // document_dir 暂取进程目录作占位。`new_with_font_cache` 立即返回：
-        // 系统字体扫描（~18-27s debug）在后台线程跑，同步扫描会堵住窗口创建；
-        // 扫描结果落磁盘缓存（`fonts::default_font_cache_path`），之后的启动
-        // 直接读缓存还原，毫秒级可用。
-        .manage(Arc::new(typesetting::engine::TypstEngine::new_with_font_cache(
-            &[],
-            std::env::current_dir().unwrap_or_default(),
-            typesetting::fonts::default_font_cache_path(),
-        )))
+        .manage(engine)
+        .manage(preview)
         .on_page_load(|webview, payload| {
             if webview.label() == "main" && matches!(payload.event(), PageLoadEvent::Finished) {
                 log::info!("main webview finished loading");

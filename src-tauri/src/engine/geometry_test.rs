@@ -61,7 +61,7 @@ fn gb_rule() -> RuleConfig {
 /// 编译源码并收集所有行，按基线排序。
 fn measure(source: &str) -> Vec<InkLine> {
     let font_store = super::fonts::load_font_store(&[]);
-    let mut world = super::world::EzdocWorld::new(
+    let mut world = super::compiler::world::EzdocWorld::new(
         "",
         std::sync::Arc::new(font_store),
         PathBuf::from("/tmp"),
@@ -326,16 +326,16 @@ fn to_33476(config: &mut RuleConfig) {
         item.style.size = CssLength("16pt".into());
         item.paragraph.spacing.line_height = "10.39mm".into();
         item.paragraph.spacing.before =
-            crate::typesetting::rule::CssParagraphSpacing("0lines".into());
+            crate::engine::rule::CssParagraphSpacing("0lines".into());
         item.paragraph.spacing.after =
-            crate::typesetting::rule::CssParagraphSpacing("0lines".into());
+            crate::engine::rule::CssParagraphSpacing("0lines".into());
     }
     config.content.h1.style.size = CssLength("22pt".into());
     config.content.h1.paragraph.spacing.line_height = "10.39mm".into();
     config.content.h1.paragraph.spacing.before =
-        crate::typesetting::rule::CssParagraphSpacing("2lines".into());
+        crate::engine::rule::CssParagraphSpacing("2lines".into());
     config.content.h1.paragraph.spacing.after =
-        crate::typesetting::rule::CssParagraphSpacing("1lines".into());
+        crate::engine::rule::CssParagraphSpacing("1lines".into());
 }
 
 #[test]
@@ -384,7 +384,7 @@ fn title_before_spacing_survives_page_break() {
     let long = "正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行观察行距正文段落内容足够长以便换行。\n\n".repeat(6);
     let src = build_source(&config, &format!("{long}# 标题\n\n正文第二段。\n"));
     let font_store = super::fonts::load_font_store(&[]);
-    let mut world = super::world::EzdocWorld::new(
+    let mut world = super::compiler::world::EzdocWorld::new(
         "",
         std::sync::Arc::new(font_store),
         PathBuf::from("/tmp"),

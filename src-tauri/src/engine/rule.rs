@@ -1,4 +1,4 @@
-// src-tauri/src/typesetting/rule.rs
+// src-tauri/src/engine/rule.rs
 //
 // serde 镜像：真相源是 TS 侧 `src/engine/schema/` 下的 Zod schema。见该目录下
 // `schema-traversal.ts` 顶部注释，为何这里手写而非 codegen。
