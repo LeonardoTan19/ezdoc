@@ -87,7 +87,7 @@ fn left_margin_pt() -> f64 {
 
 fn build_source(config: &RuleConfig, markdown: &str) -> String {
     let preamble = generate_preamble(config).unwrap();
-    let body = super::markdown::emit::emit(markdown, &config.parser).unwrap();
+    let body = super::markdown::emit_legacy::emit(markdown, &config.parser).unwrap();
     format!("{preamble}\n{body}")
 }
 
@@ -177,10 +177,23 @@ fn long_unbroken_run_breaks_instead_of_overflowing() {
     );
 }
 
-// 「容器后的标题」的渲染级验证暂缺：序言层还没有 `#let ezdoc-local`，
-// 含 `:::` 容器的文档目前一律编译失败（`unknown variable: ezdoc-local`）。
-// 换行修复本身由 emit 层的 `block_after_container_starts_on_its_own_line`
-// 锁定；等 local-style 的序言侧落地后，这里再补渲染级断言。
+#[test]
+fn container_document_compiles_and_heading_after_renders() {
+    // 含 `:::` 容器的文档必须编译通过（`#let ezdoc-local` 已落地），且容器后
+    // 的标题渲染正确（不为字面量文本、字号命中 h1 的 22pt）。
+    let config = gb_rule();
+    let md = ":::content.style.colors.text: '#ff0000'\n\n容器内正文。\n\n:::\n\n# 容器后标题\n\n后续正文。\n";
+    let lines = measure(&build_source(&config, md));
+    let heading = lines
+        .iter()
+        .find(|l| l.text.contains("容器后标题"))
+        .expect("容器后标题必须出现且渲染");
+    assert!(
+        (heading.size_pt - 22.0).abs() < 0.01,
+        "容器后 h1 应为 22pt，实测 {}",
+        heading.size_pt
+    );
+}
 
 #[test]
 fn heading_renders_larger_than_body() {
@@ -427,5 +440,36 @@ fn title_before_spacing_survives_page_break() {
         (title.baseline_pt - expected).abs() < 0.1,
         "第二页顶部的标题仍应保留 before 2 行（基线 {expected:.2}），实测 {:.2}",
         title.baseline_pt
+    );
+}
+
+// ─── 容器 eval 分支（docs §7：长度类 value 经 ezdoc-local-eval 求值） ───────
+
+#[test]
+fn container_indent_eval_rule_renders() {
+    // `:::content.body.paragraph.indent: 4em` 走 ezdoc-local 的 eval 分支：
+    // 容器内段落首行应缩进 4em（64pt），容器外正文走正常段落规则 2em（32pt）。
+    // 此前 eval 分支从未被渲染级测试覆盖（现有容器测试只走 rgb 分支）。
+    let config = gb_rule();
+    let md = ":::content.body.paragraph.indent: 4em\n\n容器内正文。\n\n:::\n\n容器外正文。\n";
+    let lines = measure(&build_source(&config, md));
+    let margin = left_margin_pt();
+    let inner = lines
+        .iter()
+        .find(|l| l.text.contains("容器内正文"))
+        .expect("容器内正文必须出现");
+    let outer = lines
+        .iter()
+        .find(|l| l.text.contains("容器外正文"))
+        .expect("容器外正文必须出现");
+    assert!(
+        (inner.x_pt - margin - 64.0).abs() < 0.05,
+        "容器内应缩进 4em（64pt），实测 {:.2}",
+        inner.x_pt - margin
+    );
+    assert!(
+        (outer.x_pt - margin - 32.0).abs() < 0.05,
+        "容器外应缩进 2em（32pt），实测 {:.2}",
+        outer.x_pt - margin
     );
 }

@@ -1,15 +1,20 @@
-//! comrak AST → Typst 源码（spec §8 第 3 层 + §9 转义）。
+//! pulldown-cmark 单次 parse → 事件流改写 → `EzdocEvent` → 自写 Typst emitter。
+//! 栈式发射：`Start` 发开括号、`End` 发闭括号；容器用缓冲栈「开标记攒内容、
+//! 闭标记逆序嵌套 rules」；表格逐单元格发射参数（docs §8）。
 
-use comrak::nodes::{AstNode, NodeValue};
-use comrak::{parse_document, Arena, Options};
+use std::ops::Range;
 
-use super::prescan::{prescan, Segment};
+use pulldown_cmark::{Options, Parser};
+
+use super::events::{EzdocEvent, EzdocTag};
+use super::rewrite::rewrite;
+use super::sugar::SugarRegistry;
 use crate::engine::rule::ParserConfig;
 
 #[derive(Debug)]
 pub enum EmitError {
-    Comrak(String),
-    UnsupportedNode(String),
+    /// 改写层失败（目前只有 unsafe 路径段硬拒绝这一种）。
+    Rewrite(String),
 }
 
 /// 文本节点转义。Typst 里这些字符有结构意义，正文里出现必须反斜杠转义（spec §9）。
@@ -50,11 +55,7 @@ fn gives_break_opportunity(c: char) -> bool {
 }
 
 /// 给超长无断点串插零宽空格（U+200B），对位 v0.1 `overflow-wrap: break-word`。
-///
-/// ZWSP 只是断点机会，Typst 仅在需要时使用，短于阈值的文本原样返回。Typst 侧
-/// 无等价开关：`hyphenate` 靠词典、`costs` 只调权重，都新增不了断点。
 pub fn soften_long_runs(text: &str) -> String {
-    // 先定位每个无断点串，只对超阈值的那些插 ZWSP，其余原样复制。
     let mut out = String::with_capacity(text.len());
     let mut run = String::new();
 
@@ -91,210 +92,227 @@ fn escape_raw(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
+/// Markdown → Typst 正文源码。调用点不变（`Compiler::build_source` 仍是唯一入口）。
 pub fn emit(markdown: &str, parser: &ParserConfig) -> Result<String, EmitError> {
-    let segments =
-        prescan(markdown, parser).map_err(|e| EmitError::Comrak(format!("prescan: {e:?}")))?;
-    let mut out = String::new();
-    emit_segments(&mut out, &segments, parser)?;
-    Ok(out)
+    let events = parse_and_rewrite(markdown, parser)?;
+    Ok(emit_typst(&events, parser))
 }
 
-fn emit_segments(
-    out: &mut String,
-    segments: &[Segment],
-    parser: &ParserConfig,
-) -> Result<(), EmitError> {
-    for seg in segments {
-        match seg {
-            Segment::Text(t) => emit_markdown(out, t, parser)?,
-            // P4：Container 的 rules 是多条 `path: value`。逆序嵌套生成 ezdoc-local——
-            // 单规则退化为 `#ezdoc-local(p, v)[children]`（spec §8.1 形态）；多规则
-            // 外层规则包内层（`#ezdoc-local(p1, v1)[#ezdoc-local(p2, v2)[children]]`）。
-            // rules 为空（v0.1 无 value 的 descriptor 静默跳过）→ 只发 children。
-            Segment::Container {
-                rules, children, ..
-            } => {
-                let mut inner = String::new();
-                emit_segments(&mut inner, children, parser)?;
+/// 单次 parse → 事件流改写 → `EzdocEvent`。
+fn parse_and_rewrite(markdown: &str, parser: &ParserConfig) -> Result<Vec<EzdocEvent>, EmitError> {
+    let mut opts = Options::empty();
+    // 选项映射：typographer → ENABLE_SMART_PUNCTUATION，表格 → ENABLE_TABLES，其余不开。
+    if parser.typographer {
+        opts.insert(Options::ENABLE_SMART_PUNCTUATION);
+    }
+    opts.insert(Options::ENABLE_TABLES);
+
+    let raw: Vec<(pulldown_cmark::Event, Range<usize>)> =
+        Parser::new_ext(markdown, opts).into_offset_iter().collect();
+    let registry = SugarRegistry::builtin();
+    rewrite(raw, markdown, registry, parser).map_err(|e| EmitError::Rewrite(e.to_string()))
+}
+
+/// 表格发射的累积状态：逐单元格攒参数列表。
+struct TableAccum {
+    columns: usize,
+    current_cell: String,
+    cells: Vec<String>,
+}
+
+/// `EzdocEvent` 流 → Typst 源码。容器缓冲栈 + 表格状态机。
+pub fn emit_typst(events: &[EzdocEvent], parser: &ParserConfig) -> String {
+    // 输出缓冲栈：栈顶是当前输出目标。`ContainerStart` push 新缓冲（children），
+    // `ContainerEnd` pop 后逆序嵌套 rules 再追加到新栈顶。
+    let mut buffers: Vec<String> = vec![String::new()];
+    let mut rules_stack: Vec<Vec<(String, String)>> = Vec::new();
+    let mut table: Option<TableAccum> = None;
+    // 当前 CodeBlock 深度：块内文本只 escape 不 soften（docs §8 不变量）。
+    let mut code_depth = 0usize;
+
+    for ev in events {
+        // 表格结束：先于表格状态检查处理（避免 `table.take()` 与借用冲突）。
+        if let EzdocEvent::End(EzdocTag::Table { .. }) = ev {
+            if let Some(t) = table.take() {
+                let mut params = vec![format!("columns: {}", t.columns)];
+                params.extend(t.cells);
+                buffers
+                    .last_mut()
+                    .expect("buffer stack nonempty")
+                    .push_str(&format!("#table({})\n", params.join(", ")));
+            }
+            continue;
+        }
+
+        // 表格模式下，行内事件进 current_cell，其余结构事件防御性忽略。
+        if let Some(t) = &mut table {
+            match ev {
+                EzdocEvent::Text(text) => t
+                    .current_cell
+                    .push_str(&escape_text(&soften_long_runs(text))),
+                EzdocEvent::Code(code) => t
+                    .current_cell
+                    .push_str(&format!("#raw(\"{}\")", escape_raw(code))),
+                EzdocEvent::SoftBreak => t.current_cell.push(' '),
+                EzdocEvent::HardBreak => t.current_cell.push_str("\\\n"),
+                EzdocEvent::Start(EzdocTag::Strong) => t.current_cell.push_str("#strong["),
+                EzdocEvent::End(EzdocTag::Strong) => t.current_cell.push(']'),
+                EzdocEvent::Start(EzdocTag::Emphasis) => t.current_cell.push_str("#emph["),
+                EzdocEvent::End(EzdocTag::Emphasis) => t.current_cell.push(']'),
+                EzdocEvent::Start(EzdocTag::Link { url }) => t
+                    .current_cell
+                    .push_str(&format!("#link(\"{}\")[", escape_raw(url))),
+                EzdocEvent::End(EzdocTag::Link { .. }) => t.current_cell.push(']'),
+                EzdocEvent::Start(EzdocTag::Image { url }) => t
+                    .current_cell
+                    .push_str(&format!("#image(\"{}\")", escape_raw(url))),
+                EzdocEvent::End(EzdocTag::Image { .. }) => {}
+                EzdocEvent::End(EzdocTag::TableCell) => {
+                    t.cells.push(format!("[{}]", t.current_cell));
+                    t.current_cell.clear();
+                }
+                // 表格 cell 内不允许块级结构（`:::` 标记是块级段落，事件层已排除）；
+                // 防御性忽略其余结构事件。
+                _ => {}
+            }
+            continue;
+        }
+
+        // 非表格模式。
+        match ev {
+            EzdocEvent::ContainerStart { rules } => {
+                buffers.push(String::new());
+                rules_stack.push(rules.clone());
+            }
+            EzdocEvent::ContainerEnd => {
+                let inner = buffers.pop().expect("container buffer");
+                let rules = rules_stack.pop().expect("container rules");
+                // 多规则逆序嵌套：单规则退化为 `#ezdoc-local(p, v)[children]`；
+                // 多规则外层包内层；rules 为空只发 children。
+                let mut wrapped = inner;
                 for (path, value) in rules.iter().rev() {
-                    inner = format!(
-                        "#ezdoc-local(\"{}\", \"{}\")[{inner}]",
+                    wrapped = format!(
+                        "#ezdoc-local(\"{}\", \"{}\")[{wrapped}]",
                         escape_raw(path),
                         escape_raw(value)
                     );
                 }
-                out.push_str(&inner);
+                let target = buffers.last_mut().expect("outer buffer");
+                target.push_str(&wrapped);
                 // 补换行：Typst 的块级标记（`=` 标题、列表项等）只在行首生效。
-                // 容器闭合的 `]` 后面直接拼下一段的话，`# 标题` 会变成 `]= 标题`
-                // —— `=` 不在行首，渲染成字面量文本，看起来就是「标题没映射」。
-                if !out.ends_with('\n') {
-                    out.push('\n');
+                // 容器闭合的 `]` 后面直接拼下一段的话，`# 标题` 会变成 `]= 标题`。
+                if !target.ends_with('\n') {
+                    target.push('\n');
                 }
             }
+            EzdocEvent::Text(text) => {
+                let target = buffers.last_mut().expect("buffer stack nonempty");
+                if code_depth > 0 {
+                    // 代码块内文本不 soften（ZWSP 会跟着复制粘贴进代码里），只 escape。
+                    target.push_str(&escape_text(text));
+                } else {
+                    target.push_str(&escape_text(&soften_long_runs(text)));
+                }
+            }
+            EzdocEvent::Code(code) => {
+                let target = buffers.last_mut().expect("buffer stack nonempty");
+                target.push_str(&format!("#raw(\"{}\")", escape_raw(code)))
+            }
+            EzdocEvent::SoftBreak => {
+                let target = buffers.last_mut().expect("buffer stack nonempty");
+                // §8.1：softbreak 依 enterStyle 决定。paragraph 模式空格，其余换行。
+                if parser.enter_style == "paragraph" {
+                    target.push(' ');
+                } else {
+                    target.push('\n');
+                }
+            }
+            EzdocEvent::HardBreak => buffers
+                .last_mut()
+                .expect("buffer stack nonempty")
+                .push_str("\\\n"),
+            EzdocEvent::Rule => buffers
+                .last_mut()
+                .expect("buffer stack nonempty")
+                .push_str("#line(length: 100%)\n"),
+            // 表格进入：后续行内事件进 current_cell，End(Table) 统一拼参数。
+            EzdocEvent::Start(EzdocTag::Table { columns }) => {
+                table = Some(TableAccum {
+                    columns: *columns,
+                    current_cell: String::new(),
+                    cells: Vec::new(),
+                });
+            }
+            EzdocEvent::Start(tag) => {
+                if matches!(tag, EzdocTag::CodeBlock { .. }) {
+                    code_depth += 1;
+                }
+                emit_start(&mut buffers, tag);
+            }
+            EzdocEvent::End(tag) => {
+                if matches!(tag, EzdocTag::CodeBlock { .. }) {
+                    code_depth = code_depth.saturating_sub(1);
+                }
+                emit_end(&mut buffers, tag);
+            }
+            EzdocEvent::Unknown(name) => {
+                let target = buffers.last_mut().expect("buffer stack nonempty");
+                target.push_str(&format!("#ezdoc-unknown(\"{}\")", escape_raw(name)))
+            }
+            EzdocEvent::Metadata { .. } => {
+                // 阶段 4 启用；当前 rewrite 不会产出。
+            }
         }
     }
-    Ok(())
+
+    buffers.pop().expect("final buffer")
 }
 
-/// 发射上下文：softbreak 依 `enter_style` 决定是空格还是换行（§8.1）。
-struct EmitCtx<'a> {
-    parser: &'a ParserConfig,
-}
-
-fn emit_markdown(out: &mut String, markdown: &str, parser: &ParserConfig) -> Result<(), EmitError> {
-    let mut options = Options::default();
-    options.parse.smart = true; // findings §6.3：引号弯化，序言 show regex 依赖
-    options.extension.table = true;
-    options.extension.autolink = true;
-    let arena = Arena::new();
-    let root = parse_document(&arena, markdown, &options);
-    let ctx = EmitCtx { parser };
-    emit_node(out, root, &ctx)?;
-    Ok(())
-}
-
-fn emit_node<'a>(out: &mut String, node: &'a AstNode<'a>, ctx: &EmitCtx) -> Result<(), EmitError> {
-    let value = &node.data.borrow().value;
-    match value {
-        // 根节点：直接展开块级子节点（不属于 §8.1 内容词汇表，是结构节点）。
-        NodeValue::Document => {
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
+/// Start 事件的开括号发射。
+fn emit_start(buffers: &mut [String], tag: &EzdocTag) {
+    let target = buffers.last_mut().expect("buffer stack nonempty");
+    match tag {
+        EzdocTag::Paragraph => {}
+        EzdocTag::Heading(level) => {
+            target.push_str(&"=".repeat(*level as usize));
+            target.push(' ');
         }
-        NodeValue::Paragraph => {
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push_str("\n\n");
-        }
-        NodeValue::Heading(h) => {
-            // Typst 标题语法 `= 标题`（不是 `# 标题`）。
-            out.push_str(&"=".repeat(h.level as usize));
-            out.push(' ');
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push('\n');
-        }
-        // soften 必须在 escape 之前：反过来会在反斜杠与被转义字符之间插入 ZWSP，
-        // 把转义拆坏。代码块（CodeBlock/raw）故意不 soften —— ZWSP 会跟着复制粘贴
-        // 进代码里。
-        NodeValue::Text(t) => out.push_str(&escape_text(&soften_long_runs(t))),
-        NodeValue::Strong => {
-            out.push_str("#strong[");
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push(']');
-        }
-        NodeValue::Emph => {
-            out.push_str("#emph[");
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push(']');
-        }
-        NodeValue::Link(l) => {
-            out.push_str(&format!("#link(\"{}\")[", escape_raw(&l.url)));
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push(']');
-        }
-        NodeValue::Code(c) => out.push_str(&format!("#raw(\"{}\")", escape_raw(&c.literal))),
-        NodeValue::LineBreak => out.push_str("\\\n"),
-        NodeValue::SoftBreak => {
-            // §8.1：softbreak 依 enterStyle 决定。paragraph 模式空格，其余换行。
-            if ctx.parser.enter_style == "paragraph" {
-                out.push(' ');
-            } else {
-                out.push('\n');
-            }
-        }
-        NodeValue::HtmlBlock(_) | NodeValue::HtmlInline(_) => {}
-        NodeValue::List(l) => {
-            let open = if l.list_type == comrak::nodes::ListType::Ordered {
-                "#enum["
-            } else {
-                "#list["
-            };
-            out.push_str(open);
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push_str("]\n");
-        }
-        NodeValue::Item(_) => {
-            // 有序/无序项：子节点递归发射（Paragraph 里的行内会展开）。
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push('\n');
-        }
-        NodeValue::BlockQuote => {
-            out.push_str("#quote(block: true)[");
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push_str("]\n");
-        }
-        NodeValue::ThematicBreak => out.push_str("#line(length: 100%)\n"),
-        NodeValue::CodeBlock(c) => {
-            let lang = c.info.trim();
-            if lang.is_empty() {
-                out.push_str("#raw(block: true)[");
-            } else {
-                out.push_str(&format!(
-                    "#raw(block: true, lang: \"{}\")[",
-                    escape_raw(lang)
-                ));
-            }
-            out.push_str(&escape_text(&c.literal));
-            out.push_str("]\n");
-        }
-        NodeValue::Table(_t) => {
-            // §8.1：列数从首行单元格数直接数（树上可见，不必整表缓冲）。
-            let columns = node
-                .children()
-                .find_map(|row| {
-                    matches!(&row.data.borrow().value, NodeValue::TableRow(_)).then_some(row)
-                })
-                .map(|row| row.children().count())
-                .unwrap_or(0);
-            out.push_str(&format!("#table(columns: {columns})[\n"));
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push_str("]\n");
-        }
-        NodeValue::TableRow(_) => {
-            // 每行以 `- ` 开头的表格行内容（Typst table 语法）。
-            out.push_str("- ");
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push('\n');
-        }
-        NodeValue::TableCell => {
-            for child in node.children() {
-                emit_node(out, child, ctx)?;
-            }
-            out.push_str(" / "); // 单元格分隔（表结束行多余的分隔由 Typst 容忍）
-        }
-        NodeValue::Image(i) => {
-            out.push_str(&format!("#image(\"{}\")", escape_raw(&i.url)));
-        }
-        other => {
-            // §8.1 兜底：未识别构造 → 醒目标记 + 进 diagnostics（Task 13 接线 diagnostics）。
-            out.push_str(&format!("#ezdoc-unknown(\"{}\")", variant_name(other)));
-        }
+        EzdocTag::Strong => target.push_str("#strong["),
+        EzdocTag::Emphasis => target.push_str("#emph["),
+        EzdocTag::Link { url } => target.push_str(&format!("#link(\"{}\")[", escape_raw(url))),
+        EzdocTag::Image { url } => target.push_str(&format!("#image(\"{}\")", escape_raw(url))),
+        EzdocTag::List { ordered } => target.push_str(if *ordered { "#enum[" } else { "#list[" }),
+        EzdocTag::Item => {}
+        EzdocTag::BlockQuote => target.push_str("#quote(block: true)["),
+        EzdocTag::CodeBlock { lang } => match lang {
+            Some(lang) => target.push_str(&format!(
+                "#raw(block: true, lang: \"{}\")[",
+                escape_raw(lang)
+            )),
+            None => target.push_str("#raw(block: true)["),
+        },
+        // 表格在 emit_typst 主循环的状态机里处理（Start(Table) 进入表格模式）。
+        EzdocTag::Table { .. } => unreachable!("table handled in emit_typst state machine"),
+        EzdocTag::TableRow | EzdocTag::TableCell => {}
     }
-    Ok(())
 }
 
-fn variant_name(v: &NodeValue) -> String {
-    format!("{v:?}") // 调试形态足够作为诊断名；若过于冗长，任务内可换 match 给短名
+/// End 事件的闭括号发射。
+fn emit_end(buffers: &mut [String], tag: &EzdocTag) {
+    let target = buffers.last_mut().expect("buffer stack nonempty");
+    match tag {
+        EzdocTag::Paragraph => target.push_str("\n\n"),
+        EzdocTag::Heading(_) => target.push('\n'),
+        EzdocTag::Strong | EzdocTag::Emphasis => target.push(']'),
+        EzdocTag::Link { .. } => target.push(']'),
+        EzdocTag::Image { .. } => {}
+        EzdocTag::List { .. } => target.push_str("]\n"),
+        EzdocTag::Item => target.push('\n'),
+        EzdocTag::BlockQuote => target.push_str("]\n"),
+        EzdocTag::CodeBlock { .. } => target.push_str("]\n"),
+        EzdocTag::Table { .. } => unreachable!("table handled in emit_typst state machine"),
+        EzdocTag::TableRow | EzdocTag::TableCell => {}
+    }
 }
 
 #[cfg(test)]
@@ -304,7 +322,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn parser() -> ParserConfig {
-        // local_style_aliases 是 BTreeMap（rule.rs:245），不是 Option。
         ParserConfig {
             html: false,
             enter_style: "paragraph".into(),
@@ -355,8 +372,12 @@ mod tests {
 
     #[test]
     fn emits_table_with_column_count() {
+        // §8 修复：逐单元格发射参数（旧形态 `#table(columns: N)[…]` 不合法）。
         let out = emit("| a | b |\n|---|---|\n| 1 | 2 |\n", &parser()).unwrap();
-        assert!(out.contains("#table(columns: 2"), "table columns: {out}");
+        assert!(
+            out.contains("#table(columns: 2, [a], [b], [1], [2])"),
+            "table: {out}"
+        );
     }
 
     #[test]
@@ -373,8 +394,6 @@ mod tests {
 
     #[test]
     fn escape_text_covers_all_special_characters() {
-        // 直接测 escape_text（绕过 comrak：`\` 会被 CommonMark 消费成转义，
-        // 端到端测不到反斜杠）。
         let escaped = escape_text("a#b\\c[d]e$f@g`h<i>j");
         assert!(escaped.contains(r"\#"), "hash: {escaped}");
         assert!(escaped.contains(r"\\"), "backslash: {escaped}");
@@ -387,9 +406,6 @@ mod tests {
 
     #[test]
     fn long_unbroken_run_gets_break_opportunities() {
-        // 问题 4：Typst 遵循 UAX #14，无断点长串不拆 → 溢出页面。hyphenate 也救不了
-        // （重复字母没有词典断点，实测仍是单行）。对位 v0.1 的
-        // `overflow-wrap: break-word`：插 U+200B 给断点机会。
         let long = "A".repeat(86);
         let out = soften_long_runs(&long);
         assert!(out.contains('\u{200B}'), "long run must get ZWSP");
@@ -402,8 +418,6 @@ mod tests {
 
     #[test]
     fn ordinary_words_are_left_alone() {
-        // ZWSP 只是断点机会，但插进正常词里会让优化器在词中间断行。
-        // 阈值以下一律不碰。
         for word in ["hello", "internationalization", "中文正文没有连续拉丁串"] {
             assert_eq!(soften_long_runs(word), word, "{word} must be untouched");
         }
@@ -411,18 +425,15 @@ mod tests {
 
     #[test]
     fn cjk_runs_need_no_softening() {
-        // CJK 表意字之间 UAX #14 本就可断，不必插。
         let cjk = "中".repeat(120);
         assert_eq!(soften_long_runs(&cjk), cjk);
     }
 
     #[test]
     fn softening_runs_before_escaping_keeps_escapes_intact() {
-        // 端到端：先 soften 再 escape，反斜杠与被转义字符之间不能被 ZWSP 切开。
         let out = emit(&format!("{}#x\n", "A".repeat(86)), &parser()).unwrap();
         assert!(out.contains('\u{200B}'), "long run must be softened: {out}");
         assert!(out.contains(r"\#"), "hash must still be escaped: {out}");
-        // 真正的不变量：反斜杠与它转义的字符之间不能夹 ZWSP，否则转义失效。
         let chars: Vec<char> = out.chars().collect();
         for (i, c) in chars.iter().enumerate() {
             if *c == '\\' {
@@ -437,15 +448,15 @@ mod tests {
 
     #[test]
     fn emit_escapes_hash_in_paragraph() {
-        // 端到端：段落里的 `#` 必须转义（spec §9 最重要的一条）。
         let out = emit("has #hash\n", &parser()).unwrap();
         assert!(out.contains(r"\#hash"), "hash must be escaped: {out}");
     }
 
+    // ─── v2 容器：空行形态（`:::` 前后必须空行，docs §3.1） ────────────────
+
     #[test]
     fn container_single_rule_wraps_children() {
-        // P4：单规则退化为 `#ezdoc-local(p, v)[children]`（spec §8.1 形态）。
-        let out = emit(":::content.style.foo: red\ninside\n:::\n", &parser()).unwrap();
+        let out = emit(":::content.style.foo: red\n\ninside\n\n:::\n", &parser()).unwrap();
         assert!(
             out.contains("#ezdoc-local(\"content.style.foo\", \"red\")[inside"),
             "single-rule container: {out}"
@@ -454,8 +465,7 @@ mod tests {
 
     #[test]
     fn container_multi_rule_nests_outer_rule_outside() {
-        // P4：多规则逆序嵌套，外层规则包内层。
-        let out = emit(":::content.a: 1; content.b: 2\nx\n:::\n", &parser()).unwrap();
+        let out = emit(":::content.a: 1; content.b: 2\n\nx\n\n:::\n", &parser()).unwrap();
         assert!(
             out.contains("#ezdoc-local(\"content.a\", \"1\")[#ezdoc-local(\"content.b\", \"2\")[x"),
             "multi-rule nesting: {out}"
@@ -463,12 +473,33 @@ mod tests {
     }
 
     #[test]
-    fn block_after_container_starts_on_its_own_line() {
-        // Typst 的 `=` 只在行首才是标题标记。容器发射完不补换行的话，
-        // 紧跟的标题会拼成 `...]= 标题` —— 渲染成字面量文本，
-        // 表现为「`#` 不映射为标题」。
+    fn container_empty_rules_emit_children_only() {
+        let out = emit(":::bodyIndent: 0em\n\npara\n\n:::\n", &parser()).unwrap();
+        assert!(
+            out.contains("para") && !out.contains("ezdoc-local"),
+            "empty rules must not wrap: {out}"
+        );
+    }
+
+    #[test]
+    fn compact_container_falls_back_to_plain_text() {
+        // v2：紧凑形态（无空行）被懒延续糊进段落，回退为普通文本（docs §3.1）。
         let out = emit(
-            ":::content.style.foo: red\ninside\n:::\n# 标题\n",
+            "before\n\n:::content.style.foo: red\ninside\n:::\nafter\n",
+            &parser(),
+        )
+        .unwrap();
+        assert!(
+            !out.contains("ezdoc-local"),
+            "compact container must not wrap: {out}"
+        );
+        assert!(out.contains("inside"), "content must survive: {out}");
+    }
+
+    #[test]
+    fn block_after_container_starts_on_its_own_line() {
+        let out = emit(
+            ":::content.style.foo: red\n\ninside\n\n:::\n\n# 标题\n",
             &parser(),
         )
         .unwrap();
@@ -482,13 +513,186 @@ mod tests {
         );
     }
 
+    // ─── v2 新增：linkify（pulldown 不原生支持裸 URL autolink，rewrite 补 pass） ──
+
     #[test]
-    fn container_empty_rules_emit_children_only() {
-        // P4：rules 为空（v0.1 无 value 的 descriptor 静默跳过）→ 只发 children。
-        let out = emit(":::bodyIndent: 0em\npara\n:::\n", &parser()).unwrap();
+    fn bare_url_becomes_link() {
+        let out = emit("visit https://example.com/page now\n", &parser()).unwrap();
         assert!(
-            out.contains("para") && !out.contains("ezdoc-local"),
-            "empty rules must not wrap: {out}"
+            out.contains("#link(\"https://example.com/page\")[https://example.com/page]"),
+            "bare url must linkify: {out}"
         );
+    }
+
+    #[test]
+    fn bare_email_becomes_link() {
+        let out = emit("mail a@b.com please\n", &parser()).unwrap();
+        // 链接内容里的 `@` 被 escape_text 转义（Typst 渲染一致）。
+        assert!(
+            out.contains("#link(\"a@b.com\")[a\\@b.com]"),
+            "bare email must linkify: {out}"
+        );
+    }
+
+    #[test]
+    fn url_trailing_punctuation_is_not_part_of_link() {
+        // 句尾标点不并入链接（`https://x.y.` 的 `.` 应留在文本里）。
+        let out = emit("see https://x.y.\n", &parser()).unwrap();
+        assert!(
+            out.contains("#link(\"https://x.y\")[https://x.y]"),
+            "trailing dot must be excluded: {out}"
+        );
+    }
+
+    // ─── v2 回归锁定：代码块 / Image / disabled 列表（docs §8 不变量） ──────
+
+    #[test]
+    fn code_block_text_is_not_linkified_or_softened() {
+        // 代码块内文本不 linkify 不 soften（docs §8：CodeBlock/Code 内不 soften）。
+        let long = "A".repeat(86);
+        let out = emit(
+            &format!("```\nsee https://example.com/x\n{long}\n```\n"),
+            &parser(),
+        )
+        .unwrap();
+        assert!(
+            !out.contains("#link("),
+            "code block must not linkify: {out}"
+        );
+        assert!(
+            !out.contains('\u{200B}'),
+            "code block must not soften: {out}"
+        );
+    }
+
+    #[test]
+    fn image_alt_text_is_not_emitted() {
+        // Image 的 alt 文本不得泄漏到正文（对位现 emit.rs Image 不输出 children）。
+        let out = emit("见下图 ![alt text](img.png) 吧\n", &parser()).unwrap();
+        assert!(
+            !out.contains("alt text"),
+            "alt must not leak into output: {out}"
+        );
+        assert!(out.contains("#image(\"img.png\")"), "image emitted: {out}");
+        assert!(out.contains("见下图"), "prefix must survive: {out}");
+        assert!(out.contains("吧"), "suffix must survive: {out}");
+    }
+
+    #[test]
+    fn disabled_unordered_list_keeps_item_separation() {
+        // disabled unorderedList：children 上提为段落（docs §6），tight item 之间
+        // 必须有段落分隔（此前 `- aaa\n- bbb` 粘连成 "aaabbb"）。
+        let mut p = parser();
+        p.disabled_syntax = vec!["unorderedList".into()];
+        let out = emit("- aaa\n- bbb\n", &p).unwrap();
+        assert!(
+            !out.contains("aaabbb"),
+            "items must stay separated: {out:?}"
+        );
+        assert!(
+            out.contains("aaa\n\nbbb"),
+            "items must be separate paragraphs: {out:?}"
+        );
+    }
+
+    // ─── v2 正向用例：容器在列表/引用块内成立（docs §3.1 + §10 新增） ─────
+
+    #[test]
+    fn container_inside_list_item_is_supported() {
+        // 旧架构做不到：列表项内的 `:::` 容器。marker_descriptor 用 offset 回源
+        // trim，天然免疫缩进（`  :::…` 与 `- item` 之后的缩进内容块）。
+        let out = emit(
+            "- item\n\n  :::content.style.foo: red\n\n  inside\n\n  :::\n",
+            &parser(),
+        )
+        .unwrap();
+        assert!(out.contains("#list["), "list wrapper: {out}");
+        assert!(
+            out.contains("#ezdoc-local(\"content.style.foo\", \"red\")[inside"),
+            "container in list item: {out}"
+        );
+    }
+
+    #[test]
+    fn container_inside_blockquote_is_supported() {
+        let out = emit(
+            "> :::content.style.foo: red\n>\n> inside\n>\n> :::\n",
+            &parser(),
+        )
+        .unwrap();
+        assert!(out.contains("#quote(block: true)["), "quote wrapper: {out}");
+        assert!(
+            out.contains("#ezdoc-local(\"content.style.foo\", \"red\")[inside"),
+            "container in quote: {out}"
+        );
+    }
+
+    #[test]
+    fn nested_containers_pair_by_depth() {
+        let out = emit(
+            ":::content.a: 1\n\n外\n\n:::content.b: 2\n\n内\n\n:::\n\n:::\n",
+            &parser(),
+        )
+        .unwrap();
+        assert!(
+            out.contains("#ezdoc-local(\"content.a\", \"1\")[外"),
+            "outer container: {out}"
+        );
+        assert!(
+            out.contains("#ezdoc-local(\"content.b\", \"2\")[内"),
+            "inner container: {out}"
+        );
+    }
+
+    #[test]
+    fn unterminated_container_falls_back_to_plain() {
+        // 缺闭合：开标记段落原样保留为普通文本，不吞后文、不报错（docs §3.1）。
+        let out = emit(
+            ":::content.a: 1\n\n正文\n\n:::content.b: 2\n\n正文2\n",
+            &parser(),
+        )
+        .unwrap();
+        assert!(!out.contains("ezdoc-local"), "unterminated: {out}");
+        assert!(out.contains("正文"), "content must survive: {out}");
+        assert!(out.contains("正文2"), "content must survive: {out}");
+    }
+
+    #[test]
+    fn code_fence_shields_markers() {
+        // fence 屏蔽白送：代码围栏内的 `:::` 是 CodeBlock 内部 Text，不满足独立
+        // 段落形态，不会误认（docs §3.1）。
+        let out = emit("```\n:::content.a: 1\n```\n", &parser()).unwrap();
+        assert!(!out.contains("ezdoc-local"), "fence must shield: {out}");
+        assert!(out.contains("#raw("), "code fence emitted: {out}");
+    }
+
+    // ─── disabledSyntax pass（docs §6.4，事件级过滤替掉字符串剥除） ─────────
+
+    #[test]
+    fn disabled_code_block_flattens_to_paragraph() {
+        let mut p = parser();
+        p.disabled_syntax = vec!["codeBlock".into()];
+        let out = emit("```rust\nlet x = 1;\n```\n", &p).unwrap();
+        assert!(!out.contains("#raw("), "code block wrapper dropped: {out}");
+        assert!(out.contains("let x = 1"), "content must survive: {out}");
+    }
+
+    #[test]
+    fn disabled_blockquote_flattens_children() {
+        let mut p = parser();
+        p.disabled_syntax = vec!["blockquote".into()];
+        let out = emit("> quoted\n", &p).unwrap();
+        assert!(!out.contains("#quote"), "quote wrapper dropped: {out}");
+        assert!(out.contains("quoted"), "content must survive: {out}");
+    }
+
+    #[test]
+    fn disabled_unordered_list_flattens_loose_items_to_paragraphs() {
+        // loose 列表项自带 Paragraph，上提后仍为独立段落。
+        let mut p = parser();
+        p.disabled_syntax = vec!["unorderedList".into()];
+        let out = emit("- aaa\n\n- bbb\n", &p).unwrap();
+        assert!(!out.contains("#list["), "list wrapper dropped: {out}");
+        assert!(out.contains("aaa\n\nbbb"), "loose items separate: {out:?}");
     }
 }

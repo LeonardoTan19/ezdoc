@@ -32,6 +32,8 @@ typst-layout = "0.15.1"
 typst-pdf = "0.15.1"
 typst-svg = "0.15.1"
 comrak = "0.54.0"
+pulldown-cmark = "0.13.4"
+regex = "1.13.1"
 clap = { version = "4", features = ["derive"] }
 serde_yaml = "0.9"
 

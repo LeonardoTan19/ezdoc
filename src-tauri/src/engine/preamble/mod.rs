@@ -6,6 +6,11 @@ pub mod value;
 
 pub use page::PreambleError;
 
+/// 防御性兜底：emitter 在未识别构造 / local-style 未知 path 时发 `#ezdoc-unknown("…")`。
+/// 定义为输出醒目诊断文本的函数而非编译失败，同「防御性兜底」精神（docs §11）。
+const EZDOC_UNKNOWN_DEFINITION: &str =
+    "#let ezdoc-unknown(tag: \"\") = text(fill: rgb(\"#d00\"))[ezdoc-unknown: #tag]\n";
+
 use crate::engine::preamble::content::{render_body_rules, render_heading_rules};
 use crate::engine::preamble::numbering::render_numbering_functions;
 use crate::engine::preamble::page::render_page_rule;
@@ -117,6 +122,16 @@ pub fn generate_preamble(config: &RuleConfig) -> Result<String, PreambleError> {
         PreambleFragment::new(
             PreambleStage::Definitions,
             render_numbering_functions(&config.content, &config.parser, pagination),
+        ),
+        // 糖的 `#let` 定义与事件改写同源（registry.preamble_definitions 恒发全部，
+        // 见 docs §7）；ezdoc-unknown 是 emitter 兜底函数，一并落定义。
+        PreambleFragment::new(
+            PreambleStage::Definitions,
+            super::markdown::sugar::SugarRegistry::builtin().preamble_definitions(),
+        ),
+        PreambleFragment::new(
+            PreambleStage::Definitions,
+            EZDOC_UNKNOWN_DEFINITION.to_owned(),
         ),
         PreambleFragment::new(
             PreambleStage::Page,
