@@ -80,7 +80,7 @@ Tauri adapters live outside `engine/`:
 - Prettier: no semicolons, double quotes, 2 spaces, 80 columns, ES5 trailing commas.
 - TypeScript strict with `noUnusedLocals`, `noUnusedParameters`, `erasableSyntaxOnly`; use `import type`.
 - `@/` aliases `src/`. Use hugeicons; shadcn/ui lives in `src/components/ui/`.
-- Rust typesetting comments are Chinese; commits use a `typesetting` scope (`fix(typesetting): …`, `feat(typesetting): …`).
+- Rust typesetting comments are Chinese; commits use an `engine` scope (`fix(engine): …`, `feat(engine): …`).
 - `cargo fmt --check` has widespread pre-existing drift — only avoid adding NEW drift.
 - Pushing a `v*` tag triggers `.github/workflows/release.yml`; no separate CI workflow.
 - After release step 1, simplify `CHANGELOG.md`; preserve the raw `### Commits` list.
