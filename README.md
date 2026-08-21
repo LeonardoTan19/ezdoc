@@ -105,7 +105,7 @@ parity 测试保证两侧一致。
 **渲染层 (`src-tauri/src/typesetting/`)** — 纯 Rust 核心，不依赖 Tauri，CLI/server 可复用：
 
 - **`preamble/`** — 规则 → Typst 序言（页面/页码、编号、text/par/heading 规则、CSS 值转换）
-- **`markdown/`** — `:::` 容器预扫描 + comrak 解析 → Typst 源码（转义、长串软化）
+- **`markdown/`** — pulldown-cmark 事件流 → 改写层（`:::` 块糖容器配对、行内 linkify、disabledSyntax 过滤、糖注册表）→ `EzdocEvent` → Typst 源码（转义、长串软化）
 - **`engine.rs` / `world.rs` / `fonts.rs`** — 共享 `Arc<FontStore>` + 每次编译独立 world；
   typst → PagedDocument → 逐页 SVG 缓存
 - **`service.rs`** — 纯 Rust 服务入口（`compile_preview` / `export_pdf` / `lookup_fonts`）

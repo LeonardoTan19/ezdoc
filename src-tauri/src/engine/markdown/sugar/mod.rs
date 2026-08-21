@@ -45,6 +45,7 @@ pub trait BlockSugar: Send + Sync {
 /// 行内糖：在合并后的纯文本上匹配，命中片段替换为糖事件。
 pub trait InlineSugar: Send + Sync {
     /// 在合并后的纯文本上匹配；返回替换片段（未命中返回 `None`）。
+    #[allow(dead_code)] // 阶段 4 首批行内糖用，见 markdown-pipeline-v2.md 阶段 4
     fn rewrite_text(&self, text: &str) -> Option<Vec<EzdocEvent>>;
     fn preamble_definitions(&self) -> Option<String>;
 }

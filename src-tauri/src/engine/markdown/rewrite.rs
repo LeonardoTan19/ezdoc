@@ -18,13 +18,8 @@ use crate::engine::rule::ParserConfig;
 
 /// 中间表示：块糖配对后，未处理的 pulldown 事件与糖事件并存，供第二遍统一映射。
 enum MidEvent<'a> {
-    Pulldown {
-        event: Event<'a>,
-        range: Range<usize>,
-    },
-    ContainerStart {
-        rules: Vec<(String, String)>,
-    },
+    Pulldown { event: Event<'a> },
+    ContainerStart { rules: Vec<(String, String)> },
     ContainerEnd,
 }
 
@@ -155,7 +150,6 @@ fn pair_block_sugar<'a>(
                 for k in mark.start..=mark.end {
                     out.push(MidEvent::Pulldown {
                         event: events[k].0.clone(),
-                        range: events[k].1.clone(),
                     });
                 }
             }
@@ -164,7 +158,6 @@ fn pair_block_sugar<'a>(
         } else {
             out.push(MidEvent::Pulldown {
                 event: events[i].0.clone(),
-                range: events[i].1.clone(),
             });
             i += 1;
         }

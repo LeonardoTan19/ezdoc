@@ -97,8 +97,7 @@ impl Compiler {
     /// Markdown + 规则配置 → 完整 Typst 源码（序言 + 正文）；预览与导出共用。
     pub fn build_source(&self, markdown: &str, config: &RuleConfig) -> Result<String, EngineError> {
         let preamble = self.preamble_for(config)?;
-        // 阶段 1：暂走 v0.1 comrak 路径；阶段 2 切换后改回 emit::emit。
-        let body = super::markdown::emit_legacy::emit(markdown, &config.parser)?;
+        let body = super::markdown::emit::emit(markdown, &config.parser)?;
         Ok(format!("{preamble}\n{body}"))
     }
 

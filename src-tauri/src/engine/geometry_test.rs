@@ -87,7 +87,7 @@ fn left_margin_pt() -> f64 {
 
 fn build_source(config: &RuleConfig, markdown: &str) -> String {
     let preamble = generate_preamble(config).unwrap();
-    let body = super::markdown::emit_legacy::emit(markdown, &config.parser).unwrap();
+    let body = super::markdown::emit::emit(markdown, &config.parser).unwrap();
     format!("{preamble}\n{body}")
 }
 
