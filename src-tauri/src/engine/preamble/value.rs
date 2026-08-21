@@ -79,6 +79,24 @@ pub(crate) fn css_length_to_pt(value: &str, ctx: &LengthContext) -> Option<f64> 
     })
 }
 
+/// 绝对长度 → pt，`em`/无单位按给定字号基准折算。供 `generate_preamble` 在
+/// `LengthContext` 尚未成形时解析自举值（根字号、页宽、页边距）；单位表复用
+/// `css_length_to_pt`，不另开第三份副本。
+pub(crate) fn css_length_to_pt_with_font_base(value: &str, base_font_pt: f64) -> Option<f64> {
+    let (n, unit) = split_number_unit(value)?;
+    match unit {
+        // `em` / 无单位是相对单位，按调用方给的基准（根字号）折算。
+        "em" | "" => Some(n * base_font_pt),
+        _ => css_length_to_pt(
+            value,
+            &LengthContext {
+                root_font_size_pt: base_font_pt,
+                content_width_pt: 0.0,
+            },
+        ),
+    }
+}
+
 /// CSS `line-height`：相对单位（无单位/`em`/`%`）一律以字号为基准
 /// （`150%` = 字号的 150%，区别于宽度类属性的语义），其余是绝对长度。
 ///
@@ -158,8 +176,7 @@ pub fn css_color_to_typst(value: &str) -> Result<String, ValueError> {
 
     // 十六进制：Typst 的 rgb() 直接吃 "#rgb" / "#rrggbb" / "#rrggbbaa"
     if let Some(hex) = trimmed.strip_prefix('#') {
-        let ok = matches!(hex.len(), 3 | 4 | 6 | 8)
-            && hex.chars().all(|c| c.is_ascii_hexdigit());
+        let ok = matches!(hex.len(), 3 | 4 | 6 | 8) && hex.chars().all(|c| c.is_ascii_hexdigit());
         if !ok {
             return Err(err());
         }
@@ -314,7 +331,10 @@ mod tests {
 
     fn ctx() -> LengthContext {
         // GB/T 9704：版心宽 = 210 - 28 - 26 = 156mm = 442.2047…pt，正文 16pt
-        LengthContext { root_font_size_pt: 16.0, content_width_pt: 442.204724409 }
+        LengthContext {
+            root_font_size_pt: 16.0,
+            content_width_pt: 442.204724409,
+        }
     }
 
     #[test]
@@ -373,10 +393,29 @@ mod tests {
     }
 
     #[test]
+    fn font_base_helper_resolves_relative_and_absolute_units() {
+        // em / 无单位按给定基准折算，绝对单位与 css_length_to_pt 同一张表。
+        assert_eq!(css_length_to_pt_with_font_base("2em", 16.0), Some(32.0));
+        assert_eq!(css_length_to_pt_with_font_base("1.5", 16.0), Some(24.0));
+        assert_eq!(css_length_to_pt_with_font_base("16pt", 16.0), Some(16.0));
+        assert_eq!(
+            css_length_to_pt_with_font_base("210mm", 16.0),
+            Some(210.0 * 72.0 / 25.4)
+        );
+        assert_eq!(css_length_to_pt_with_font_base("3vh", 16.0), None);
+    }
+
+    #[test]
     fn wraps_hex_colors_as_rgb_string() {
         assert_eq!(css_color_to_typst("#000").unwrap(), r##"rgb("#000")"##);
-        assert_eq!(css_color_to_typst("#1a2b3c").unwrap(), r##"rgb("#1a2b3c")"##);
-        assert_eq!(css_color_to_typst("#1a2b3c80").unwrap(), r##"rgb("#1a2b3c80")"##);
+        assert_eq!(
+            css_color_to_typst("#1a2b3c").unwrap(),
+            r##"rgb("#1a2b3c")"##
+        );
+        assert_eq!(
+            css_color_to_typst("#1a2b3c80").unwrap(),
+            r##"rgb("#1a2b3c80")"##
+        );
     }
 
     #[test]
@@ -486,8 +525,14 @@ mod tests {
     #[test]
     fn empty_spacing_is_zero() {
         // CssParagraphSpacingSchema 放行空串表示"不加间距"
-        assert_eq!(paragraph_spacing_to_typst("", "28.95pt", &ctx()).unwrap(), "0pt");
-        assert_eq!(paragraph_spacing_to_typst("0", "28.95pt", &ctx()).unwrap(), "0pt");
+        assert_eq!(
+            paragraph_spacing_to_typst("", "28.95pt", &ctx()).unwrap(),
+            "0pt"
+        );
+        assert_eq!(
+            paragraph_spacing_to_typst("0", "28.95pt", &ctx()).unwrap(),
+            "0pt"
+        );
     }
 
     #[test]

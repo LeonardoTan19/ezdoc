@@ -35,7 +35,10 @@ pub fn chars_per_line_to_tracking(chars: f64, content_width_pt: f64, font_size_p
     if chars <= 0.0 {
         return "0pt".to_owned();
     }
-    format!("{}pt", number_literal(content_width_pt / chars - font_size_pt))
+    format!(
+        "{}pt",
+        number_literal(content_width_pt / chars - font_size_pt)
+    )
 }
 
 /// 一个 `ContentItemConfig.style` → `set text` 的参数列表。
@@ -192,10 +195,7 @@ fn block_spacing_args(
 /// `block` 参数 = 段间距。对齐不在这里：`block`/`set par` 都不接受 `align`，
 /// 水平对齐是独立的 `align` 元素（见 `align_set_statement`）。曾把 align 塞进
 /// `block(...)` 导致 `show heading` 求值时编译失败，坏规则被惰性求值掩盖。
-fn block_args(
-    item: &ContentItemConfig,
-    ctx: &LengthContext,
-) -> Result<Vec<String>, PreambleError> {
+fn block_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>, PreambleError> {
     block_spacing_args(item, ctx)
 }
 
@@ -215,7 +215,10 @@ pub fn render_body_rules(
     ctx: &LengthContext,
 ) -> Result<String, PreambleError> {
     let mut out = String::new();
-    out.push_str(&format!("#set text({})\n", text_args(body, ctx)?.join(", ")));
+    out.push_str(&format!(
+        "#set text({})\n",
+        text_args(body, ctx)?.join(", ")
+    ));
     // 段距走 `set par(spacing:)`：Typst 0.15 的 `#show par: set block(above/below)`
     // 对纯文本段落无效（见 par_spacing 的注释），不再发。
     let spacing = par_spacing(body, ctx)?;
@@ -327,12 +330,15 @@ mod tests {
     use crate::engine::rule::RuleConfig;
 
     fn gb_rule() -> RuleConfig {
-        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.json");
-        serde_json::from_str(raw).expect("fixture must deserialize")
+        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
+        serde_yaml::from_str(raw).expect("fixture must deserialize")
     }
 
     fn ctx() -> LengthContext {
-        LengthContext { root_font_size_pt: 16.0, content_width_pt: 442.204724409 }
+        LengthContext {
+            root_font_size_pt: 16.0,
+            content_width_pt: 442.204724409,
+        }
     }
 
     /// 取 `#show heading.where(level: N): it => { … }` 规则的完整函数体。
@@ -350,13 +356,19 @@ mod tests {
     #[test]
     fn absolute_line_height_becomes_pitch_minus_one_em() {
         // 行盒钉成 1em 后：leading = 28.95pt − 16pt = 12.95pt
-        assert_eq!(line_height_to_leading("28.95pt", 16.0, &ctx()).unwrap(), "12.95pt");
+        assert_eq!(
+            line_height_to_leading("28.95pt", 16.0, &ctx()).unwrap(),
+            "12.95pt"
+        );
     }
 
     #[test]
     fn unitless_line_height_becomes_relative_leading() {
         // 1.5 倍行距 → 行盒 1em + 空隙 0.5em
-        assert_eq!(line_height_to_leading("1.5", 16.0, &ctx()).unwrap(), "0.5em");
+        assert_eq!(
+            line_height_to_leading("1.5", 16.0, &ctx()).unwrap(),
+            "0.5em"
+        );
     }
 
     #[test]
@@ -369,7 +381,10 @@ mod tests {
         // CSS `line-height: 150%` = 字号的 150%，**不是**版心宽的 150%。
         // 曾经走 css_length_to_typst 的 `%` 分支（版心宽百分比）且 ctx 里
         // content_width 被写死 0 → leading = 0 − 16 = −16pt → 基线距 0，整段叠死。
-        assert_eq!(line_height_to_leading("150%", 16.0, &ctx()).unwrap(), "0.5em");
+        assert_eq!(
+            line_height_to_leading("150%", 16.0, &ctx()).unwrap(),
+            "0.5em"
+        );
     }
 
     #[test]
@@ -386,12 +401,18 @@ mod tests {
     fn rem_line_height_resolves_against_root_font_size() {
         // rem 是根字号的倍数。标题 22pt 时 1.5rem 仍是 1.5 × 16 = 24pt，
         // 不是 1.5 × 22 —— leading = 24 − 22 = 2pt。
-        assert_eq!(line_height_to_leading("1.5rem", 22.0, &ctx()).unwrap(), "2pt");
+        assert_eq!(
+            line_height_to_leading("1.5rem", 22.0, &ctx()).unwrap(),
+            "2pt"
+        );
     }
 
     #[test]
     fn em_line_height_stays_relative() {
-        assert_eq!(line_height_to_leading("1.5em", 16.0, &ctx()).unwrap(), "0.5em");
+        assert_eq!(
+            line_height_to_leading("1.5em", 16.0, &ctx()).unwrap(),
+            "0.5em"
+        );
     }
 
     #[test]
@@ -563,7 +584,10 @@ mod tests {
     fn heading_numbering_is_set_when_enabled() {
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
-        assert!(out.contains("#set heading(numbering: ezdoc-num-h)"), "{out}");
+        assert!(
+            out.contains("#set heading(numbering: ezdoc-num-h)"),
+            "{out}"
+        );
     }
 
     #[test]

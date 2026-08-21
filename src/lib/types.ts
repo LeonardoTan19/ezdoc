@@ -21,3 +21,14 @@ export type PageManifest = {
   pageHashes: string[]
   diagnostics: TypstDiagnostic[]
 }
+
+/**
+ * Tauri command 失败时的统一错误结构（Rust 侧 `CommandError`）。
+ * `code` 做 i18n 映射；编译失败额外带 `diagnostics`（message + 源码字节
+ * span），可直接用于编辑器内定位错误处。
+ */
+export type CommandError = {
+  code: string
+  message: string
+  diagnostics?: TypstDiagnostic[]
+}

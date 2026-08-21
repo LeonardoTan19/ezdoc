@@ -40,7 +40,10 @@ impl FontManager {
         let dirs = font_dirs.to_vec();
         let scan_dirs = dirs.clone();
         let pending = Some(std::thread::spawn(move || {
-            Arc::new(load_font_store_with_cache(&scan_dirs, cache_path.as_deref()))
+            Arc::new(load_font_store_with_cache(
+                &scan_dirs,
+                cache_path.as_deref(),
+            ))
         }));
         Self {
             state: Mutex::new(FontState::Pending(pending)),
@@ -87,7 +90,10 @@ pub fn load_font_store(font_dirs: &[PathBuf]) -> FontStore {
 pub fn load_font_store_with_cache(font_dirs: &[PathBuf], cache_path: Option<&Path>) -> FontStore {
     let fingerprint = cache_path.map(|_| cache::scan_sources_fingerprint(font_dirs));
     if let Some(path) = cache_path {
-        if let Some(entries) = fingerprint.as_ref().and_then(|fp| cache::read_cache(path, fp)) {
+        if let Some(entries) = fingerprint
+            .as_ref()
+            .and_then(|fp| cache::read_cache(path, fp))
+        {
             return store_from(entries);
         }
     }

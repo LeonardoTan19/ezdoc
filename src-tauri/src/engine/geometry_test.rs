@@ -54,8 +54,10 @@ fn collect_lines(frame: &Frame, offset_x: f64, offset_y: f64, out: &mut Vec<InkL
 }
 
 fn gb_rule() -> RuleConfig {
-    serde_json::from_str(include_str!("../../../src/engine/schema/test/rule-config-full.json"))
-        .expect("fixture must parse")
+    serde_yaml::from_str(include_str!(
+        "../../../src/engine/schema/test/rule-config-full.yaml"
+    ))
+    .expect("fixture must parse")
 }
 
 /// 编译源码并收集所有行，按基线排序。
@@ -96,7 +98,12 @@ fn same_size_gaps(lines: &[InkLine]) -> Vec<(f64, f64)> {
         .filter(|w| {
             (w[0].baseline_pt - w[1].baseline_pt).abs() > 0.01 && w[0].size_pt == w[1].size_pt
         })
-        .map(|w| (w[1].baseline_pt - w[0].baseline_pt, w[1].ink_top_pt - w[0].ink_bottom_pt))
+        .map(|w| {
+            (
+                w[1].baseline_pt - w[0].baseline_pt,
+                w[1].ink_top_pt - w[0].ink_bottom_pt,
+            )
+        })
         .collect()
 }
 
@@ -111,7 +118,10 @@ fn absolute_line_height_gives_configured_pitch_without_overlap() {
     let gaps = same_size_gaps(&lines);
     assert!(!gaps.is_empty(), "正文必须换行才量得到间距");
     for (pitch, gap) in gaps {
-        assert!((pitch - 28.95).abs() < 0.05, "基线距应为 28.95pt，实测 {pitch}");
+        assert!(
+            (pitch - 28.95).abs() < 0.05,
+            "基线距应为 28.95pt，实测 {pitch}"
+        );
         assert!(gap > 0.0, "墨迹不得重叠，实测间隙 {gap}");
     }
 }
@@ -142,7 +152,10 @@ fn millimetre_line_height_gives_configured_pitch_without_overlap() {
     let gaps = same_size_gaps(&lines);
     assert!(!gaps.is_empty(), "正文必须换行才量得到间距");
     for (pitch, gap) in gaps {
-        assert!((pitch - 28.3465).abs() < 0.05, "基线距应为 28.3465pt，实测 {pitch}");
+        assert!(
+            (pitch - 28.3465).abs() < 0.05,
+            "基线距应为 28.3465pt，实测 {pitch}"
+        );
         assert!(gap > 0.0, "墨迹不得重叠，实测间隙 {gap}");
     }
 }
@@ -174,15 +187,25 @@ fn heading_renders_larger_than_body() {
     // 标题真的成了标题（而不是被当字面量的 `= 标题`）。h1 22pt vs 正文 16pt。
     let config = gb_rule();
     let lines = measure(&build_source(&config, "# 标题\n\n正文内容\n"));
-    let heading = lines.iter().find(|l| l.text.contains('标')).expect("标题必须出现");
-    let body = lines.iter().find(|l| l.text.contains('正')).expect("正文必须出现");
+    let heading = lines
+        .iter()
+        .find(|l| l.text.contains('标'))
+        .expect("标题必须出现");
+    let body = lines
+        .iter()
+        .find(|l| l.text.contains('正'))
+        .expect("正文必须出现");
     assert!(
         heading.size_pt > body.size_pt,
         "标题字号 {} 应大于正文 {}",
         heading.size_pt,
         body.size_pt
     );
-    assert!((heading.size_pt - 22.0).abs() < 0.01, "h1 应为 22pt，实测 {}", heading.size_pt);
+    assert!(
+        (heading.size_pt - 22.0).abs() < 0.01,
+        "h1 应为 22pt，实测 {}",
+        heading.size_pt
+    );
 }
 
 // ─── 首行缩进 ────────────────────────────────────────────────────────────────
@@ -325,10 +348,8 @@ fn to_33476(config: &mut RuleConfig) {
     ] {
         item.style.size = CssLength("16pt".into());
         item.paragraph.spacing.line_height = "10.39mm".into();
-        item.paragraph.spacing.before =
-            crate::engine::rule::CssParagraphSpacing("0lines".into());
-        item.paragraph.spacing.after =
-            crate::engine::rule::CssParagraphSpacing("0lines".into());
+        item.paragraph.spacing.before = crate::engine::rule::CssParagraphSpacing("0lines".into());
+        item.paragraph.spacing.after = crate::engine::rule::CssParagraphSpacing("0lines".into());
     }
     config.content.h1.style.size = CssLength("22pt".into());
     config.content.h1.paragraph.spacing.line_height = "10.39mm".into();

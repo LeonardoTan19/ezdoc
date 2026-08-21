@@ -30,10 +30,8 @@ const ROMAN_MAP: &[(i64, &str)] = &[
     (1, "I"),
 ];
 
-const ZH_HANS_DIGITS: [&str; 10] =
-    ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
-const ZH_HANT_DIGITS: [&str; 10] =
-    ["零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"];
+const ZH_HANS_DIGITS: [&str; 10] = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+const ZH_HANT_DIGITS: [&str; 10] = ["零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"];
 const ZH_HANS_UNITS: [&str; 4] = ["", "十", "百", "千"];
 const ZH_HANT_UNITS: [&str; 4] = ["", "拾", "佰", "仟"];
 const SECTION_UNITS: [&str; 4] = ["", "万", "亿", "兆"];
@@ -306,8 +304,8 @@ mod tests {
     }
 
     fn gb_rule() -> RuleConfig {
-        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.json");
-        serde_json::from_str(raw).expect("fixture must deserialize")
+        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
+        serde_yaml::from_str(raw).expect("fixture must deserialize")
     }
 
     fn pagination_of(rule: &RuleConfig) -> &PaginationConfig {
@@ -342,8 +340,14 @@ mod tests {
     fn values_beyond_the_table_still_format_correctly() {
         // 查表上界只在 Typst 运行时生效（ezdoc-num-page 的守卫）；Rust 侧
         // format_by_style 不设上界，始终给出该风格的完整文本。
-        assert_eq!(format_by_style(NUMBER_TABLE_LIMIT + 1, "zhHans"), "五百零一");
-        assert_eq!(format_by_style(NUMBER_TABLE_LIMIT + 1, "zhHant"), "伍佰零壹");
+        assert_eq!(
+            format_by_style(NUMBER_TABLE_LIMIT + 1, "zhHans"),
+            "五百零一"
+        );
+        assert_eq!(
+            format_by_style(NUMBER_TABLE_LIMIT + 1, "zhHant"),
+            "伍佰零壹"
+        );
         assert_eq!(format_by_style(NUMBER_TABLE_LIMIT + 1, "roman"), "DI");
     }
 
@@ -378,8 +382,7 @@ mod tests {
     #[test]
     fn defines_both_numbering_functions() {
         let rule = gb_rule();
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         assert!(out.contains("#let ezdoc-num-page("), "{out}");
         assert!(out.contains("#let ezdoc-num-h("), "{out}");
     }
@@ -387,8 +390,7 @@ mod tests {
     #[test]
     fn emits_lookup_tables_only_for_referenced_styles() {
         let rule = gb_rule();
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         // arabic 不需要查表（str(n) 即可），不该出现在表里
         assert!(!out.contains("arabic: ("), "{out}");
         // fixture 的 h2 用 zhHansIndex、h4 用 romanIndex —— 都该建表
@@ -401,8 +403,7 @@ mod tests {
     #[test]
     fn dispatches_heading_templates_by_level() {
         let rule = gb_rule();
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         // Typst 的 numbering 只收一个函数，逐级模板要在函数里按层级分派
         assert!(out.contains("let level = values.len()"), "{out}");
         assert!(out.contains("if level == 2"), "{out}");
@@ -418,8 +419,7 @@ mod tests {
         // spec §5：index 为 null 或哨兵 "0lines" 时该级不编号
         rule.content.h3.style.index = Some(Some(HEADING_INDEX_DISABLED_VALUE.to_owned()));
         rule.content.h4.style.index = Some(None);
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         assert!(!out.contains("if level == 3"), "{out}");
         assert!(!out.contains("if level == 4"), "{out}");
     }
@@ -432,8 +432,7 @@ mod tests {
             .as_mut()
             .expect("fixture has headingStyles")
             .insert("h2".to_owned(), "第{arabicIndex}章 ".to_owned());
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         assert!(out.contains("第"), "{out}");
         assert!(out.contains("章"), "{out}");
     }
@@ -445,8 +444,7 @@ mod tests {
         rule.parser.heading_styles = None;
         rule.content.h1.style.index = None;
         rule.content.h2.style.index = None;
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         // h2 缺省兜底 → {zhHansIndex} 仍编号（v0.1 行为）
         assert!(out.contains("if level == 2"), "{out}");
         assert!(out.contains("zhHans"), "{out}");
@@ -464,8 +462,7 @@ mod tests {
             .expect("fixture has h5")
             .style
             .index = Some(Some("{zhHansIndex}".to_owned()));
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         assert!(!out.contains("level == 5"), "{out}");
         assert!(!out.contains("level: 5"), "{out}");
     }
@@ -473,8 +470,7 @@ mod tests {
     #[test]
     fn table_limit_bound_is_emitted_so_typst_can_fall_back() {
         let rule = gb_rule();
-        let out =
-            render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
+        let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
         assert!(out.contains(&NUMBER_TABLE_LIMIT.to_string()), "{out}");
     }
 }

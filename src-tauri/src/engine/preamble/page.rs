@@ -86,7 +86,10 @@ fn escape_bracket_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         // 反引号开 raw 块，不转义会把 content 块劈成 raw 文本
-        if matches!(c, '\\' | '`' | '[' | ']' | '#' | '$' | '*' | '_' | '@' | '<' | '>') {
+        if matches!(
+            c,
+            '\\' | '`' | '[' | ']' | '#' | '$' | '*' | '_' | '@' | '<' | '>'
+        ) {
             out.push('\\');
         }
         out.push(c);
@@ -136,7 +139,11 @@ fn fold_same_unit(a: &str, b: &str, combine: fn(f64, f64) -> f64) -> Option<Stri
     if a_unit != b_unit {
         return None;
     }
-    Some(format!("{}{}", number_literal(combine(a_val, b_val)), a_unit))
+    Some(format!(
+        "{}{}",
+        number_literal(combine(a_val, b_val)),
+        a_unit
+    ))
 }
 
 fn render_foreground(
@@ -144,8 +151,11 @@ fn render_foreground(
     pagination: &PaginationConfig,
     ctx: &LengthContext,
 ) -> Result<String, PreambleError> {
-    let vertical_anchor =
-        if pagination.position.vertical.anchor == "top" { "top" } else { "bottom" };
+    let vertical_anchor = if pagination.position.vertical.anchor == "top" {
+        "top"
+    } else {
+        "bottom"
+    };
     let offset = css_length_to_typst(&pagination.position.vertical.offset.0, ctx)?.literal;
     let margin = match vertical_anchor {
         "top" => css_length_to_typst(&page.margins.top.0, ctx)?.literal,
@@ -199,9 +209,7 @@ fn render_foreground(
                 "right" => "right",
                 _ => "center",
             };
-            format!(
-                "foreground: context place({vertical_anchor} + {anchor}, dy: {dy})[{styled}]"
-            )
+            format!("foreground: context place({vertical_anchor} + {anchor}, dy: {dy})[{styled}]")
         }
     })
 }
@@ -213,12 +221,15 @@ mod tests {
 
     fn gb_rule() -> RuleConfig {
         // Task 5 引入的同一份 fixture，避免手搓 RuleConfig
-        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.json");
-        serde_json::from_str(raw).expect("fixture must deserialize")
+        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
+        serde_yaml::from_str(raw).expect("fixture must deserialize")
     }
 
     fn ctx() -> LengthContext {
-        LengthContext { root_font_size_pt: 16.0, content_width_pt: 442.204724409 }
+        LengthContext {
+            root_font_size_pt: 16.0,
+            content_width_pt: 442.204724409,
+        }
     }
 
     #[test]
@@ -285,7 +296,10 @@ mod tests {
         let rule = gb_rule();
         let pagination = rule.pagination.expect("fixture has pagination");
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
-        assert!(out.contains("[#text(font:"), "foreground must be an explicit call: {out}");
+        assert!(
+            out.contains("[#text(font:"),
+            "foreground must be an explicit call: {out}"
+        );
     }
 
     #[test]
@@ -326,8 +340,7 @@ mod tests {
         // top 锚点：margins.top = 37mm（fixture 默认），offset 同样换成 8pt。
         let mut top_pagination = rule.pagination.expect("fixture has pagination");
         top_pagination.position.vertical.anchor = "top".to_owned();
-        top_pagination.position.vertical.offset =
-            crate::engine::rule::CssLength("8pt".to_owned());
+        top_pagination.position.vertical.offset = crate::engine::rule::CssLength("8pt".to_owned());
         let out = render_page_rule(&rule.page, &top_pagination, &ctx()).unwrap();
         assert!(out.contains("dy: 37mm + 8pt"), "{out}");
     }

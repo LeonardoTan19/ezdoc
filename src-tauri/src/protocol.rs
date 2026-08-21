@@ -35,10 +35,11 @@ pub fn register_protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
 
         let preview = ctx.app_handle().state::<Arc<PreviewSession>>();
         match preview.svg_for(page, &hash) {
+            // 缓存返回共享 Arc；http Response 的 body 要独占 Vec，仅此处复制一次。
             Some(bytes) => tauri::http::Response::builder()
                 .status(200)
                 .header("Content-Type", "image/svg+xml")
-                .body(bytes)
+                .body(bytes.to_vec())
                 .unwrap_or_default(),
             None => tauri::http::Response::builder()
                 .status(404)

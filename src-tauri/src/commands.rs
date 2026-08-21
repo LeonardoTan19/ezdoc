@@ -7,15 +7,19 @@
 use std::sync::Arc;
 
 use crate::engine::{
-    export, Engine, EngineError, FontLookup, PageManifest, PreviewSession, RuleConfig,
+    export, Diagnostic, Engine, EngineError, FontLookup, PageManifest, PreviewSession, RuleConfig,
 };
 
-/// Tauri command 的统一错误返回。`code` 给前端做 i18n 映射，`message` 给日志/详情。
+/// Tauri command 的统一错误返回。`code` 给前端做 i18n 映射，`message` 给日志/
+/// 详情；编译失败额外带结构化 `diagnostics`（message + 源码 span），前端可以
+/// 精确定位错误处，不必解析 message 字符串。
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandError {
     pub code: &'static str,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<Vec<Diagnostic>>,
 }
 
 impl CommandError {
@@ -23,6 +27,7 @@ impl CommandError {
         Self {
             code,
             message: message.into(),
+            diagnostics: None,
         }
     }
 }
@@ -36,7 +41,16 @@ impl From<EngineError> for CommandError {
             | EngineError::FontScan => "COMPILE_FAILED",
             EngineError::Pdf(_) => "PDF_GENERATE_FAILED",
         };
-        Self::new(code, e.to_string())
+        let message = e.to_string();
+        let diagnostics = match e {
+            EngineError::Compile(diags) => Some(diags),
+            _ => None,
+        };
+        Self {
+            code,
+            message,
+            diagnostics,
+        }
     }
 }
 

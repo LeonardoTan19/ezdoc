@@ -28,11 +28,11 @@ mod preview;
 pub mod rule;
 
 pub use compiler::CompiledDocument;
-pub use error::EngineError;
+pub use error::{Diagnostic, EngineError};
 pub use fonts::FontLookup;
 pub use markdown::EmitError;
 pub use preamble::PreambleError;
-pub use preview::{Diagnostic, PageManifest, PreviewSession};
+pub use preview::{PageManifest, PreviewSession};
 pub use rule::RuleConfig;
 
 use std::path::PathBuf;

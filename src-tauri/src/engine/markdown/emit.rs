@@ -92,8 +92,8 @@ fn escape_raw(text: &str) -> String {
 }
 
 pub fn emit(markdown: &str, parser: &ParserConfig) -> Result<String, EmitError> {
-    let segments = prescan(markdown, parser)
-        .map_err(|e| EmitError::Comrak(format!("prescan: {e:?}")))?;
+    let segments =
+        prescan(markdown, parser).map_err(|e| EmitError::Comrak(format!("prescan: {e:?}")))?;
     let mut out = String::new();
     emit_segments(&mut out, &segments, parser)?;
     Ok(out)
@@ -245,7 +245,10 @@ fn emit_node<'a>(out: &mut String, node: &'a AstNode<'a>, ctx: &EmitCtx) -> Resu
             if lang.is_empty() {
                 out.push_str("#raw(block: true)[");
             } else {
-                out.push_str(&format!("#raw(block: true, lang: \"{}\")[", escape_raw(lang)));
+                out.push_str(&format!(
+                    "#raw(block: true, lang: \"{}\")[",
+                    escape_raw(lang)
+                ));
             }
             out.push_str(&escape_text(&c.literal));
             out.push_str("]\n");
@@ -297,8 +300,8 @@ fn variant_name(v: &NodeValue) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
     use crate::engine::rule::ParserConfig;
+    use std::collections::BTreeMap;
 
     fn parser() -> ParserConfig {
         // local_style_aliases 是 BTreeMap（rule.rs:245），不是 Option。
@@ -316,7 +319,11 @@ mod tests {
 
     #[test]
     fn emits_heading_strong_em_and_link() {
-        let out = emit("# Title\n\n**bold** and *ital* and [link](https://x.y)\n", &parser()).unwrap();
+        let out = emit(
+            "# Title\n\n**bold** and *ital* and [link](https://x.y)\n",
+            &parser(),
+        )
+        .unwrap();
         assert!(out.contains("= Title"), "heading: {out}");
         assert!(out.contains("#strong[bold]"), "strong: {out}");
         assert!(out.contains("#emph[ital]"), "emph: {out}");
@@ -327,7 +334,10 @@ mod tests {
     fn emits_code_inline_and_fence() {
         let out = emit("`inline`\n\n```rust\nlet x = 1;\n```\n", &parser()).unwrap();
         assert!(out.contains("#raw(\"inline\")"), "code: {out}");
-        assert!(out.contains("#raw(block: true, lang: \"rust\")"), "fence: {out}");
+        assert!(
+            out.contains("#raw(block: true, lang: \"rust\")"),
+            "fence: {out}"
+        );
     }
 
     #[test]
@@ -457,7 +467,11 @@ mod tests {
         // Typst 的 `=` 只在行首才是标题标记。容器发射完不补换行的话，
         // 紧跟的标题会拼成 `...]= 标题` —— 渲染成字面量文本，
         // 表现为「`#` 不映射为标题」。
-        let out = emit(":::content.style.foo: red\ninside\n:::\n# 标题\n", &parser()).unwrap();
+        let out = emit(
+            ":::content.style.foo: red\ninside\n:::\n# 标题\n",
+            &parser(),
+        )
+        .unwrap();
         let heading_line = out
             .lines()
             .find(|l| l.contains("标题"))

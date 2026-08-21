@@ -74,17 +74,23 @@ impl typst::World for EzdocWorld {
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         let vpath = id.vpath().get_without_slash();
-        // 安全边界（spec §9）：拒绝绝对路径与 `..` 上跳。
+        // 纵深防御：绝对路径与 `..` 上跳在这里先挡一次（VirtualPath 构造层
+        // 也会拒）。
         if vpath.starts_with('/') || vpath.split('/').any(|seg| seg == "..") {
             return Err(FileError::NotFound(PathBuf::from(vpath)));
         }
         let path = self.document_dir.join(vpath);
-        if !path.starts_with(&self.document_dir) {
+        // 安全边界（spec §9）：canonicalize 之后再比较前缀。目录内的符号链接
+        // 可以指向目录外，未解析的路径做 starts_with 对此不设防。
+        let (Ok(root), Ok(real)) = (self.document_dir.canonicalize(), path.canonicalize()) else {
+            return Err(FileError::NotFound(path));
+        };
+        if !real.starts_with(&root) {
             return Err(FileError::NotFound(path));
         }
-        match std::fs::read(&path) {
+        match std::fs::read(&real) {
             Ok(bytes) => Ok(Bytes::new(bytes)),
-            Err(_) => Err(FileError::NotFound(path)),
+            Err(_) => Err(FileError::NotFound(real)),
         }
     }
 
@@ -127,5 +133,27 @@ mod tests {
             RootedPath::new(VirtualRoot::Project, VirtualPath::new("sub/a.png").unwrap()).intern();
         assert!(world.file(id).is_ok());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn world_file_rejects_symlink_escape() {
+        // 目录内的符号链接指向目录外：canonicalize 后前缀比较必须拒绝，
+        // 否则「安全边界」名不副实。
+        let base = std::env::temp_dir().join(format!("ezdoc-world-symlink-{}", std::process::id()));
+        let outside = base.join("outside");
+        let docs = base.join("docs");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(outside.join("secret.txt"), b"secret").unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), docs.join("link.txt")).unwrap();
+        let world = EzdocWorld::new_for_test("x", vec![], docs.clone());
+        let id =
+            RootedPath::new(VirtualRoot::Project, VirtualPath::new("link.txt").unwrap()).intern();
+        assert!(
+            world.file(id).is_err(),
+            "symlink escaping the document dir must be rejected"
+        );
+        std::fs::remove_dir_all(base).unwrap();
     }
 }

@@ -49,7 +49,7 @@ markdown → preview_compile IPC ({ markdown, config })
 Pure TS, no UI deps; `src/engine/index.ts` is the sole public API. Single source of truth for `RuleConfig` (Zod + validation + built-in YAML). `compileRule` (CSS) and `MarkdownParser` are v0.1 legacy, pending removal.
 
 - Zod defines `RuleConfig`; built-ins YAML via `schema/yaml-mapper.ts`; `validateRule()` is hand-written (compose `patternValidator`, `setValidator`, `typeValidator`).
-- `rule.rs` is a hand-written serde mirror (no codegen); parity test keeps fixture `src/engine/schema/test/rule-config-full.json` and the Rust structs in sync — change both sides together.
+- `rule.rs` is a hand-written serde mirror (no codegen); parity test keeps fixture `src/engine/schema/test/rule-config-full.yaml` and the Rust structs in sync — change both sides together.
 - Engine errors are i18n-free `ValidationErrorCode`/`ParseErrorCode`; app translates via `ERROR_CODE_TO_I18N_KEY`.
 
 ### Typesetting engine (`src-tauri/src/engine/`)

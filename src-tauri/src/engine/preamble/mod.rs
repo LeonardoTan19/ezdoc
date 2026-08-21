@@ -9,10 +9,10 @@ pub use page::PreambleError;
 use crate::engine::preamble::content::{render_body_rules, render_heading_rules};
 use crate::engine::preamble::numbering::render_numbering_functions;
 use crate::engine::preamble::page::render_page_rule;
-use crate::engine::preamble::value::{css_length_to_pt, split_number_unit, LengthContext};
+use crate::engine::preamble::value::{css_length_to_pt_with_font_base, LengthContext};
 use crate::engine::rule::{
-    CssLength, PaginationAnchor, PaginationConfig, PaginationPositionConfig,
-    PaginationStyleConfig, PaginationStyleColors, RuleConfig, TextFontConfig,
+    CssLength, PaginationAnchor, PaginationConfig, PaginationPositionConfig, PaginationStyleColors,
+    PaginationStyleConfig, RuleConfig, TextFontConfig,
 };
 
 /// 配置缺省时用的「不启用页码」pagination。render_page_rule 只在 `enabled` 时
@@ -31,7 +31,9 @@ fn disabled_pagination() -> PaginationConfig {
             },
             size: CssLength("12pt".into()),
             weight: 400,
-            colors: PaginationStyleColors { text: String::new() },
+            colors: PaginationStyleColors {
+                text: String::new(),
+            },
         },
         position: PaginationPositionConfig {
             vertical: PaginationAnchor {
@@ -89,27 +91,20 @@ pub fn assemble(fragments: Vec<PreambleFragment>) -> String {
 
 /// 把各 render_* 聚合成一份 Typst 序言（spec §4：规则编译在 Rust）。
 pub fn generate_preamble(config: &RuleConfig) -> Result<String, PreambleError> {
-    // 版心宽 = 页面宽 − 左右边距；root font size = 正文字号；统一转 pt。
-    // 此前 split_number_unit 只取数值不转单位（`210mm` 当 210pt），tracking 被
-    // 压扁；mm/cm/in 转 pt，em/无单位按 root_font。
-    fn pt_of(value: &str, root_font_pt: f64) -> Option<f64> {
-        let (n, unit) = split_number_unit(value)?;
-        // `em` / 无单位是相对单位，基准由调用方给（这里是根字号）；其余绝对单位
-        // 交给 css_length_to_pt 统一换算，避免单位表出现第三份副本各自漂移。
-        match unit {
-            "em" | "" => Some(n * root_font_pt),
-            _ => css_length_to_pt(
-                value,
-                &LengthContext { root_font_size_pt: root_font_pt, content_width_pt: 0.0 },
-            ),
-        }
-    }
-    let root_font_size_pt = pt_of(&config.content.body.style.size.0, 16.0).unwrap_or(16.0);
-    let w = pt_of(&config.page.dimensions.width.0, root_font_size_pt).unwrap_or(0.0);
-    let ml = pt_of(&config.page.margins.left.0, root_font_size_pt).unwrap_or(0.0);
-    let mr = pt_of(&config.page.margins.right.0, root_font_size_pt).unwrap_or(0.0);
+    // 自举值：root font size = 正文字号；版心宽 = 页面宽 − 左右边距。
+    // 单位换算走 value.rs 的同一张表（css_length_to_pt_with_font_base），
+    // em/无单位按根字号折算，此处不再自持第三份单位逻辑。
+    let root_font_size_pt =
+        css_length_to_pt_with_font_base(&config.content.body.style.size.0, 16.0).unwrap_or(16.0);
+    let pt_of = |value: &str| css_length_to_pt_with_font_base(value, root_font_size_pt);
+    let w = pt_of(&config.page.dimensions.width.0).unwrap_or(0.0);
+    let ml = pt_of(&config.page.margins.left.0).unwrap_or(0.0);
+    let mr = pt_of(&config.page.margins.right.0).unwrap_or(0.0);
     let content_width_pt = w - ml - mr;
-    let ctx = LengthContext { root_font_size_pt, content_width_pt };
+    let ctx = LengthContext {
+        root_font_size_pt,
+        content_width_pt,
+    };
 
     let disabled = disabled_pagination();
     let pagination = config.pagination.as_ref().unwrap_or(&disabled);
@@ -146,12 +141,12 @@ mod tests {
     use crate::engine::rule::RuleConfig;
 
     /// 从共享 fixture 解析内置规则。preamble 各测试模块（content/page/numbering）
-    /// 各自的 `fn gb_rule()` 也是这套模式；此处照抄，路径同 rule.rs:327 的 FULL 常量。
+    /// 各自的 `fn gb_rule()` 也是这套模式；此处照抄，路径同 rule.rs 的 FULL 常量。
     fn gb_rule() -> RuleConfig {
         // 本文件在 src-tauri/src/engine/preamble/，比 rule.rs 深一级，需 4 个 ../。
-        serde_json::from_str(
-            include_str!("../../../../src/engine/schema/test/rule-config-full.json"),
-        )
+        serde_yaml::from_str(include_str!(
+            "../../../../src/engine/schema/test/rule-config-full.yaml"
+        ))
         .expect("fixture must parse")
     }
 
@@ -161,8 +156,14 @@ mod tests {
         let out = generate_preamble(&config).unwrap();
         assert!(out.contains("#set page("), "page rule: {out}");
         assert!(out.contains("#set text("), "text rule: {out}");
-        assert!(out.contains("cjk-latin-spacing: none"), "cjk-latin-spacing: {out}");
-        assert!(out.contains("#set heading(numbering: ezdoc-num-h)"), "heading numbering: {out}");
+        assert!(
+            out.contains("cjk-latin-spacing: none"),
+            "cjk-latin-spacing: {out}"
+        );
+        assert!(
+            out.contains("#set heading(numbering: ezdoc-num-h)"),
+            "heading numbering: {out}"
+        );
         assert!(out.contains("#let ezdoc-num-page("), "num page fn: {out}");
         assert!(out.contains("#let ezdoc-num-h("), "num h fn: {out}");
     }

@@ -325,12 +325,13 @@ mod tests {
     use super::*;
 
     /// fixture 与 TS 侧共用，路径相对 src-tauri/
-    const FULL: &str = include_str!("../../../src/engine/schema/test/rule-config-full.json");
+    const FULL: &str = include_str!("../../../src/engine/schema/test/rule-config-full.yaml");
 
     #[test]
     fn full_fixture_round_trips_without_loss() {
+        // YAML 解析进 serde_json::Value：数据模型一致，round-trip 比较仍在值级进行。
         let original: serde_json::Value =
-            serde_json::from_str(FULL).expect("fixture must be valid JSON");
+            serde_yaml::from_str(FULL).expect("fixture must be valid YAML");
         let typed: RuleConfig = serde_json::from_value(original.clone())
             .expect("fixture must deserialize into RuleConfig");
         let round_tripped = serde_json::to_value(&typed).expect("RuleConfig must serialize");
@@ -341,7 +342,7 @@ mod tests {
 
     #[test]
     fn catchall_captures_extra_heading_levels() {
-        let typed: RuleConfig = serde_json::from_str(FULL).unwrap();
+        let typed: RuleConfig = serde_yaml::from_str(FULL).unwrap();
         assert!(
             typed.content.extra.contains_key("h5"),
             "h5 must land in the catchall map, not be dropped"

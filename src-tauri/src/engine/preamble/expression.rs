@@ -83,8 +83,14 @@ mod tests {
 
     #[test]
     fn maps_the_four_known_identifiers() {
-        assert_eq!(compile_page_expression("currentPage").unwrap(), "here().page()");
-        assert_eq!(compile_page_expression("CurrentPage").unwrap(), "here().page()");
+        assert_eq!(
+            compile_page_expression("currentPage").unwrap(),
+            "here().page()"
+        );
+        assert_eq!(
+            compile_page_expression("CurrentPage").unwrap(),
+            "here().page()"
+        );
         assert_eq!(
             compile_page_expression("totalPage").unwrap(),
             "counter(page).final().first()"
@@ -112,7 +118,14 @@ mod tests {
     fn rejects_every_other_identifier() {
         // spec §9：现有正则放行任意字母，read/sys 这类标识符能过。
         // 它没被利用只因为不放引号 —— 那是巧合而非设计。
-        for input in ["read", "sys", "eval", "image", "currentpage", "current_page"] {
+        for input in [
+            "read",
+            "sys",
+            "eval",
+            "image",
+            "currentpage",
+            "current_page",
+        ] {
             assert!(
                 compile_page_expression(input).is_err(),
                 "must reject {input}"
@@ -129,7 +142,10 @@ mod tests {
             "currentPage[1]",
             "currentPage.at(0)",
         ] {
-            assert!(compile_page_expression(input).is_err(), "must reject {input}");
+            assert!(
+                compile_page_expression(input).is_err(),
+                "must reject {input}"
+            );
         }
     }
 

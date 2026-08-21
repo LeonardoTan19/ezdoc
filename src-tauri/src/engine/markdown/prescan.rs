@@ -7,7 +7,11 @@ use crate::engine::rule::ParserConfig;
 pub enum Segment {
     Text(String),
     /// `:::` 容器。rules 是 v0.1 语义的多规则（每 `path: value` 一条，path 已 canonical）。
-    Container { level: u8, rules: Vec<(String, String)>, children: Vec<Segment> },
+    Container {
+        level: u8,
+        rules: Vec<(String, String)>,
+        children: Vec<Segment>,
+    },
 }
 
 #[derive(Debug)]
@@ -37,7 +41,9 @@ fn canonical_if_valid(path: &str) -> Option<String> {
             return None;
         }
         let mut chars = seg.chars();
-        let Some(first) = chars.next() else { return None };
+        let Some(first) = chars.next() else {
+            return None;
+        };
         if !(first.is_ascii_alphabetic() || first == '_') {
             return None;
         }
@@ -54,7 +60,10 @@ fn canonical_if_valid(path: &str) -> Option<String> {
 /// 解析全失败（safe-but-unresolvable）→ Ok(None)（静默跳过，镜像 TS 返回 null）。
 fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, PrescanError> {
     let key = key.trim();
-    if key.split('.').any(|seg| seg.is_empty() || UNSAFE_PATH_SEGMENT_SET.contains(&seg)) {
+    if key
+        .split('.')
+        .any(|seg| seg.is_empty() || UNSAFE_PATH_SEGMENT_SET.contains(&seg))
+    {
         return Err(PrescanError::InvalidDescriptor(key.to_owned()));
     }
     if let Some(p) = canonical_if_valid(key) {
@@ -77,8 +86,8 @@ fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, Pres
 fn strip_quotes(value: &str) -> String {
     let v = value.trim();
     let bytes = v.as_bytes();
-    let quoted = (v.starts_with('\'') && v.ends_with('\''))
-        || (v.starts_with('"') && v.ends_with('"'));
+    let quoted =
+        (v.starts_with('\'') && v.ends_with('\'')) || (v.starts_with('"') && v.ends_with('"'));
     if quoted && bytes.len() >= 2 {
         v[1..v.len() - 1].trim().to_owned()
     } else {
@@ -210,7 +219,11 @@ fn scan(src: &str, level: u8, parser: &ParserConfig) -> Result<Vec<Segment>, Pre
             }
             flush_text(&mut text_buf, &mut segments);
             let inner = scan(&content.join("\n"), level + 1, parser)?;
-            segments.push(Segment::Container { level, rules, children: inner });
+            segments.push(Segment::Container {
+                level,
+                rules,
+                children: inner,
+            });
             i = end;
             continue;
         }
@@ -289,7 +302,10 @@ mod tests {
         assert_eq!(segs.len(), 3);
         match &segs[1] {
             Segment::Container { rules, .. } => {
-                assert_eq!(rules, &vec![("content.style.foo".to_owned(), "red".to_owned())]);
+                assert_eq!(
+                    rules,
+                    &vec![("content.style.foo".to_owned(), "red".to_owned())]
+                );
             }
             other => panic!("expected container, got {other:?}"),
         }
@@ -300,10 +316,18 @@ mod tests {
         // v0.1 多规则：`;` 分隔多个 `path: value`（35 用例 312 行同款）
         let src = ":::content.body.paragraph.indent: 0em; content.style.colors.text: '#ff0000'\n内容\n:::\n";
         let segs = prescan(src, &parser()).unwrap();
-        let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
+        let Segment::Container { rules, .. } = &segs[0] else {
+            panic!("expected container")
+        };
         assert_eq!(rules.len(), 2);
-        assert_eq!(rules[0], ("content.body.paragraph.indent".to_owned(), "0em".to_owned()));
-        assert_eq!(rules[1], ("content.style.colors.text".to_owned(), "#ff0000".to_owned()));
+        assert_eq!(
+            rules[0],
+            ("content.body.paragraph.indent".to_owned(), "0em".to_owned())
+        );
+        assert_eq!(
+            rules[1],
+            ("content.style.colors.text".to_owned(), "#ff0000".to_owned())
+        );
     }
 
     #[test]
@@ -311,22 +335,30 @@ mod tests {
         // 无 `content.` 前缀但含 `.` → 补前缀（35 用例 192 行 `h2.style.size` 同款）
         let src = ":::h2.style.size: 14pt\n## 标题\n:::\n";
         let segs = prescan(src, &parser()).unwrap();
-        let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
-        assert_eq!(rules, &vec![("content.h2.style.size".to_owned(), "14pt".to_owned())]);
+        let Segment::Container { rules, .. } = &segs[0] else {
+            panic!("expected container")
+        };
+        assert_eq!(
+            rules,
+            &vec![("content.h2.style.size".to_owned(), "14pt".to_owned())]
+        );
     }
 
     #[test]
     fn alias_is_resolved_through_local_style_aliases() {
         // 别名（35 用例 225 行 `bodyIndent` 同款）：走 local_style_aliases
         let mut p = parser();
-        p.local_style_aliases.insert(
-            "bodyIndent".into(),
-            "content.body.paragraph.indent".into(),
-        );
+        p.local_style_aliases
+            .insert("bodyIndent".into(), "content.body.paragraph.indent".into());
         let src = ":::bodyIndent: 1em\n段落\n:::\n";
         let segs = prescan(src, &p).unwrap();
-        let Segment::Container { rules, .. } = &segs[0] else { panic!("expected container") };
-        assert_eq!(rules, &vec![("content.body.paragraph.indent".to_owned(), "1em".to_owned())]);
+        let Segment::Container { rules, .. } = &segs[0] else {
+            panic!("expected container")
+        };
+        assert_eq!(
+            rules,
+            &vec![("content.body.paragraph.indent".to_owned(), "1em".to_owned())]
+        );
     }
 
     #[test]
@@ -335,14 +367,23 @@ mod tests {
         let src = ":::bodyIndent: 0em\n段落\n:::\n";
         let segs = prescan(src, &parser()).unwrap();
         assert_eq!(segs.len(), 1);
-        let Segment::Container { rules, children, .. } = &segs[0] else { panic!("expected container") };
-        assert!(rules.is_empty(), "unresolvable rule must be skipped: {rules:?}");
+        let Segment::Container {
+            rules, children, ..
+        } = &segs[0]
+        else {
+            panic!("expected container")
+        };
+        assert!(
+            rules.is_empty(),
+            "unresolvable rule must be skipped: {rules:?}"
+        );
         assert_eq!(children.len(), 1);
     }
 
     #[test]
     fn nesting_is_supported() {
-        let src = ":::content.style.outer\n:::content.style.inner\ninner text\n:::\nouter text\n:::\n";
+        let src =
+            ":::content.style.outer\n:::content.style.inner\ninner text\n:::\nouter text\n:::\n";
         let segs = prescan(src, &parser()).unwrap();
         assert!(matches!(&segs[0], Segment::Container { children, .. } if children.len() == 2));
     }
@@ -360,7 +401,10 @@ mod tests {
     fn code_block_shields_markers() {
         let src = "```\n:::content.style.foo\n```\nafter\n";
         let segs = prescan(src, &parser()).unwrap();
-        assert!(matches!(&segs[0], Segment::Text(_)), "fence-internal ::: must not be a marker");
+        assert!(
+            matches!(&segs[0], Segment::Text(_)),
+            "fence-internal ::: must not be a marker"
+        );
         assert!(!segs.iter().any(|s| matches!(s, Segment::Container { .. })));
     }
 
@@ -369,7 +413,9 @@ mod tests {
         let mut p = parser();
         p.disabled_syntax = vec!["codeBlock".into()];
         let segs = prescan("```rust\nlet x = 1;\n```", &p).unwrap();
-        let Segment::Text(t) = &segs[0] else { panic!("expected text") };
+        let Segment::Text(t) = &segs[0] else {
+            panic!("expected text")
+        };
         assert!(!t.contains("```"), "fences stripped: {t}");
     }
 
@@ -378,7 +424,9 @@ mod tests {
         let mut p = parser();
         p.disabled_syntax = vec!["blockquote".into()];
         let segs = prescan("> quoted\n> line2", &p).unwrap();
-        let Segment::Text(t) = &segs[0] else { panic!("expected text") };
+        let Segment::Text(t) = &segs[0] else {
+            panic!("expected text")
+        };
         assert!(!t.contains('>'), "prefix stripped: {t}");
     }
 
@@ -387,8 +435,14 @@ mod tests {
         let mut p = parser();
         p.disabled_syntax = vec!["unorderedList".into()];
         let segs = prescan("- item\n* other", &p).unwrap();
-        let Segment::Text(t) = &segs[0] else { panic!("expected text") };
-        assert!(!t.lines().any(|l| l.starts_with("- ") || l.starts_with("* ")), "markers stripped: {t}");
+        let Segment::Text(t) = &segs[0] else {
+            panic!("expected text")
+        };
+        assert!(
+            !t.lines()
+                .any(|l| l.starts_with("- ") || l.starts_with("* ")),
+            "markers stripped: {t}"
+        );
     }
 
     #[test]
@@ -396,6 +450,9 @@ mod tests {
         // UNSAFE_PATH_SEGMENT_SET 的防护：`..` 上跳必须拒绝。
         // 用 v0.1 冒号语法（`=` 是 v0.0 遗留，v0.1 无分隔规则会静默跳过、不走路径校验）。
         let src = ":::content..secret: x\nb\n:::\n";
-        assert!(prescan(src, &parser()).is_err(), "`..` path segment must be rejected");
+        assert!(
+            prescan(src, &parser()).is_err(),
+            "`..` path segment must be rejected"
+        );
     }
 }

@@ -11,9 +11,10 @@ pub mod world;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use typst::diag::{SourceDiagnostic, Warned};
+use typst::syntax::DiagSpanKind;
 use typst_layout::PagedDocument;
 
-use super::error::EngineError;
+use super::error::{Diagnostic, EngineError};
 use super::fonts::FontManager;
 use super::preamble::{generate_preamble, PreambleError};
 use super::rule::RuleConfig;
@@ -27,10 +28,31 @@ pub struct CompiledDocument {
 }
 
 impl CompiledDocument {
-    /// 编译期警告；预览层转换成前端诊断。
-    pub(crate) fn warnings(&self) -> &[SourceDiagnostic] {
-        &self.warnings
+    /// 编译期警告，已转成传输形态；预览层直接放进 manifest。
+    pub(crate) fn warning_diagnostics(&self) -> Vec<Diagnostic> {
+        diagnostics_from(&self.warnings, "warning")
     }
+}
+
+/// typst `SourceDiagnostic` → 传输形态。warning 与编译失败的 error 共用这
+/// 一个转换，span 定位规则只此一处。
+pub(crate) fn diagnostics_from(diags: &[SourceDiagnostic], severity: &str) -> Vec<Diagnostic> {
+    diags
+        .iter()
+        .map(|d| {
+            // DiagSpan 不暴露 number()；Range 形态给字节区间，其余置 None。
+            let (start, end) = match d.span.get() {
+                DiagSpanKind::Range { range, .. } => (Some(range.start), Some(range.end)),
+                _ => (None, None),
+            };
+            Diagnostic {
+                severity: severity.to_owned(),
+                message: d.message.to_string(),
+                start,
+                end,
+            }
+        })
+        .collect()
 }
 
 pub struct Compiler {
@@ -53,7 +75,11 @@ impl Compiler {
     /// 规则 → 序言，按配置指纹缓存（`serde_json::to_string(config)` 计算），
     /// 避免前端漏传/错传 epoch。
     pub fn preamble_for(&self, config: &RuleConfig) -> Result<String, PreambleError> {
-        let fingerprint = config_fingerprint(config);
+        // 指纹算不出来（序列化失败）就不走缓存：两份坏配置若都退化成同一个
+        // 键会互相错命中，静默返回错误的序言，比每次重新生成更糟。
+        let Some(fingerprint) = config_fingerprint(config) else {
+            return generate_preamble(config);
+        };
         {
             let cache = self.preamble_cache.lock().expect("preamble cache poisoned");
             if let Some((cached_fingerprint, cached)) = &*cache {
@@ -88,7 +114,8 @@ impl Compiler {
         let mut world = EzdocWorld::new("", store, self.document_dir.clone());
         world.set_source(source);
         let Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
-        let doc: PagedDocument = output.map_err(|e| EngineError::Compile(format!("{e:?}")))?;
+        let doc: PagedDocument =
+            output.map_err(|errors| EngineError::Compile(diagnostics_from(&errors, "error")))?;
         Ok(CompiledDocument {
             doc,
             warnings: warnings.to_vec(),
@@ -97,8 +124,9 @@ impl Compiler {
 }
 
 /// 规则配置缓存指纹：完整 JSON 串（字段有序），同一配置序列化结果稳定。
-fn config_fingerprint(config: &RuleConfig) -> String {
-    serde_json::to_string(config).unwrap_or_default()
+/// 序列化失败返回 None，调用方跳过缓存。
+fn config_fingerprint(config: &RuleConfig) -> Option<String> {
+    serde_json::to_string(config).ok()
 }
 
 #[cfg(test)]
@@ -107,8 +135,8 @@ mod tests {
     use crate::engine::rule::RuleConfig;
 
     fn gb_rule() -> RuleConfig {
-        serde_json::from_str(include_str!(
-            "../../../../src/engine/schema/test/rule-config-full.json"
+        serde_yaml::from_str(include_str!(
+            "../../../../src/engine/schema/test/rule-config-full.yaml"
         ))
         .expect("fixture must parse")
     }
@@ -142,5 +170,22 @@ mod tests {
         assert!(second.contains("size: 18pt"), "{second}");
         // 新配置再次命中自己的缓存。
         assert_eq!(compiler.preamble_for(&different).unwrap(), second);
+    }
+
+    #[test]
+    fn compile_failure_carries_structured_diagnostics() {
+        // 编译失败不能拍成 debug 字符串：前端要拿到 message + span 做定位。
+        let compiler = Compiler::new_for_test(vec![], PathBuf::from("/tmp"));
+        let Err(err) = compiler.compile("#nonexistent-function()") else {
+            panic!("undefined function must fail");
+        };
+        match err {
+            EngineError::Compile(diags) => {
+                assert!(!diags.is_empty(), "diagnostics must not be empty");
+                assert_eq!(diags[0].severity, "error");
+                assert!(!diags[0].message.is_empty());
+            }
+            other => panic!("expected Compile variant, got {other:?}"),
+        }
     }
 }

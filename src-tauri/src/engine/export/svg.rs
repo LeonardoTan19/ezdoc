@@ -40,8 +40,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn gb_rule() -> RuleConfig {
-        serde_json::from_str(include_str!(
-            "../../../../src/engine/schema/test/rule-config-full.json"
+        serde_yaml::from_str(include_str!(
+            "../../../../src/engine/schema/test/rule-config-full.yaml"
         ))
         .expect("fixture must parse")
     }

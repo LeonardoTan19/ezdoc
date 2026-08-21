@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest"
+import { parse } from "yaml"
 import { RuleConfigSchema, traverseSchemaAsRoot } from "@/engine/schema"
 import type { SchemaFieldDescriptor } from "@/engine/schema"
 import committedPaths from "./rule-config-paths.json"
-import fullFixture from "./rule-config-full.json"
+import fullFixtureYaml from "./rule-config-full.yaml?raw"
+
+// 共享 fixture 是 YAML（与内置规则、CLI 输入同一格式）；Rust 侧用 serde_yaml
+// 解析同一份文件做 round-trip parity。
+const fullFixture: unknown = parse(fullFixtureYaml)
 
 function collectLeafPaths(node: SchemaFieldDescriptor, out: string[]): void {
   if (node.fieldType === "object" && node.children) {
