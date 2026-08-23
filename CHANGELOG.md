@@ -4,6 +4,52 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-08-23
+
+### Added
+
+- **engine:** markdown pipeline v2 stage 1 — pulldown event stream + rewrite layer + sugar registry (ea5ae42)
+- **typesetting:** add disk font cache and YAML CLI (3fcac84)
+- **typesetting:** cache preamble by epoch and trim Rust comments (e6786b7)
+
+### Changed
+
+- use engine scope for commits (bb215e1)
+- **engine:** switch compiler to pulldown pipeline, drop comrak path (c34c0ce)
+- **engine:** structured diagnostics, preview cache eviction, symlink guard (3f6987d)
+- **typesetting:** split engine into compile, export, and session layers (16b3362)
+- update architecture for pure Rust core, CLI, and Typst PDF (f8f63e4)
+- **typesetting:** make engine concurrent with shared Arc<FontStore> (62f046e)
+- **typesetting:** decouple core from Tauri and add CLI entry (a46d132)
+- **typesetting:** replace preamble epoch with config fingerprint cache (4e4ff24)
+- **typesetting:** unify command errors as structured code/message (4b54c3b)
+- **typesetting:** extract shared markdown-to-source pipeline (4f687f3)
+
+### Fixed
+
+- **tauri:** set default-run to tauri-native so tauri dev picks desktop binary (6061c06)
+- **typesetting:** wait for font scan instead of duplicate rescan on race (c1fc41a)
+
+### Commits
+
+- 00a4b1e chore: rename tauri-native crate to ezdoc
+- bb215e1 docs: use engine scope for commits
+- c34c0ce refactor(engine): switch compiler to pulldown pipeline, drop comrak path
+- ea5ae42 feat(engine): markdown pipeline v2 stage 1 — pulldown event stream + rewrite layer + sugar registry
+- 3f6987d refactor(engine): structured diagnostics, preview cache eviction, symlink guard
+- 16b3362 refactor(typesetting): split engine into compile, export, and session layers
+- 3fcac84 feat(typesetting): add disk font cache and YAML CLI
+- 6061c06 fix(tauri): set default-run to tauri-native so tauri dev picks desktop binary
+- c1fc41a fix(typesetting): wait for font scan instead of duplicate rescan on race
+- f8f63e4 docs: update architecture for pure Rust core, CLI, and Typst PDF
+- 59b45b8 chore(typesetting): remove stale dead-code allowances and comments
+- 62f046e refactor(typesetting): make engine concurrent with shared Arc<FontStore>
+- a46d132 refactor(typesetting): decouple core from Tauri and add CLI entry
+- 4e4ff24 refactor(typesetting): replace preamble epoch with config fingerprint cache
+- 4b54c3b refactor(typesetting): unify command errors as structured code/message
+- 4f687f3 refactor(typesetting): extract shared markdown-to-source pipeline
+- e6786b7 feat(typesetting): cache preamble by epoch and trim Rust comments
+
 ## [0.2.2] - 2026-08-16
 
 ### Added
@@ -238,7 +284,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/LeonardoTan19/ezdoc/compare/v0.1.5...v0.2.0

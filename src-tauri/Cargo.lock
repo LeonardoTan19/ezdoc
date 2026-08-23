@@ -1356,7 +1356,7 @@ dependencies = [
 
 [[package]]
 name = "ezdoc"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "clap",
  "fontconfig-parser",
