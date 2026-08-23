@@ -5,7 +5,7 @@
 //!
 //! 这是排版引擎脱离 Tauri 后的第一个独立入口；后续 server / 批量转换都可以
 //! 基于 `engine::Engine` + `engine::export` 继续扩展。本 bin 把
-//! `tauri_native_lib` 当外部库用，只能触到 engine 的公共表面 —— 它能编译
+//! `ezdoc_lib` 当外部库用，只能触到 engine 的公共表面 —— 它能编译
 //! 本身就是分层自洽的验证。引擎只产字节，落盘是本适配层的职责。
 //!
 
@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use tauri_native_lib::engine::{export, Engine, RuleConfig};
+use ezdoc_lib::engine::{export, Engine, RuleConfig};
 
 /// 把 Markdown + 规则 YAML 编译成 PDF。
 #[derive(Parser, Debug)]

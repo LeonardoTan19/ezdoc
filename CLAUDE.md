@@ -19,14 +19,14 @@ bunx vitest run <path>     # single test file
 bunx vitest run -t "name"  # test name filter
 
 # Rust tests (from src-tauri/; geometry_test.rs compiles real Typst docs, ~40s)
-cargo test -p tauri-native
-cargo test -p tauri-native <name>          # add -- --nocapture to print
+cargo test -p ezdoc
+cargo test -p ezdoc <name>          # add -- --nocapture to print
 
 cargo check --manifest-path src-tauri/Cargo.toml
 cargo fmt --check                          # bare rustfmt not authoritative (edition mismatch); avoid NEW drift
 
 # CLI
-cargo run --manifest-path src-tauri/Cargo.toml -p tauri-native --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
+cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
 
 bun bench/engine-bench.ts [--group parser|compiler|utils|end-to-end] [--no-log]
 bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
@@ -73,7 +73,7 @@ Tauri adapters live outside `engine/`:
 
 - `A4Paper.tsx` renders `<img src="ezdoc-page://N?v=hash">`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale). `use-markdown.ts` / `use-paginator.ts` are legacy leftovers.
 - `src/stores/` Zustand; `src/lib/` app utilities + export HTML; PDF export calls Tauri `export_pdf` (Typst pipeline).
-- Cargo package `tauri-native`, lib `tauri_native_lib`; `src-tauri/src/bin/ezdoc-cli.rs` is a standalone CLI; navigation plugin opens external `http(s)/mailto/tel` in the system browser; window hidden until `PageLoadEvent::Finished`.
+- Cargo package `ezdoc`, lib `ezdoc_lib`; `src-tauri/src/bin/ezdoc-cli.rs` is a standalone CLI; navigation plugin opens external `http(s)/mailto/tel` in the system browser; window hidden until `PageLoadEvent::Finished`.
 
 ## Conventions
 

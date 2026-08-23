@@ -55,10 +55,10 @@ bunx vitest run src/engine/compiler/test  # 单个目录
 bunx vitest run -t "test name"            # 按名称过滤
 
 # Rust 测试（在 src-tauri/ 下执行）
-cargo test -p tauri-native                # 含渲染几何回归（真编译 + 量墨迹位置）
+cargo test -p ezdoc                       # 含渲染几何回归（真编译 + 量墨迹位置）
 
 # CLI（typesetting 核心独立入口）
-cargo run --manifest-path src-tauri/Cargo.toml -p tauri-native --bin ezdoc-cli -- <input.md> <rule-config.yaml> <output.pdf>
+cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc --bin ezdoc-cli -- <input.md> <rule-config.yaml> <output.pdf>
 ```
 
 ## 架构概览
@@ -126,7 +126,7 @@ parity 测试保证两侧一致。
 
 - 外部链接（http/https/mailto/tel）通过 `tauri-plugin-opener` 在系统浏览器打开
 - 主窗口在页面加载完成后显示
-- Cargo 包名 `tauri-native`，lib 名 `tauri_native_lib`
+- Cargo 包名 `ezdoc`，lib 名 `ezdoc_lib`
 - `preview_compile` / `list_fonts` / `export_pdf` 命令在 `src-tauri/src/commands.rs`
 - `ezdoc-page://` 协议在 `src-tauri/src/protocol.rs`
 - PDF 导出与预览共用 Typst 管线，不再依赖 headless Chromium

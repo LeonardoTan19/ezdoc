@@ -10,7 +10,7 @@
 //   1. Reads the current version from package.json and computes the next one.
 //   2. Writes the next version to the five files that pin it:
 //        package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml,
-//        src-tauri/Cargo.lock (the tauri-native entry only), README.md
+//        src-tauri/Cargo.lock (the ezdoc entry only), README.md
 //        (Shield.io version badge).
 //   3. Collects commits in `<last tag>..HEAD`, groups them by Conventional
 //      Commit type, and inserts a new `## [x.y.z]` section into CHANGELOG.md
@@ -38,7 +38,7 @@ import { fileURLToPath } from "node:url"
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 
 const SEMVER = /^\d+\.\d+\.\d+$/
-const CARGO_PKG_NAME = "tauri-native"
+const CARGO_PKG_NAME = "ezdoc"
 const REPO_URL = "https://github.com/LeonardoTan19/ezdoc"
 
 // Conventional-commit type → CHANGELOG section heading. Types not listed
@@ -134,7 +134,7 @@ function bumpCargoToml(next: string): void {
   writeFileSync(path, replaced)
 }
 
-// Cargo.lock: only the tauri-native package block, not any dependency entry.
+// Cargo.lock: only the ezdoc package block, not any dependency entry.
 function bumpCargoLock(next: string): void {
   const path = join(root, "src-tauri/Cargo.lock")
   const text = readFileSync(path, "utf8")
