@@ -26,6 +26,8 @@ mod preview;
 // rule 是 TS 侧 Zod schema 的 serde 镜像，全部类型都是刻意的公共契约
 // （parity test 锚定），整体保持 pub。
 pub mod rule;
+// validate 是 rule 的值级校验（错误码 i18n-free，app 侧翻译）。
+pub mod validate;
 
 pub use compiler::CompiledDocument;
 pub use error::{Diagnostic, EngineError};
@@ -34,6 +36,7 @@ pub use markdown::EmitError;
 pub use preamble::PreambleError;
 pub use preview::{PageManifest, PreviewSession};
 pub use rule::RuleConfig;
+pub use validate::{validate_rule, ValidationErrorCode, ValidationIssue, ValidationResult};
 
 use std::path::PathBuf;
 use std::sync::Arc;
