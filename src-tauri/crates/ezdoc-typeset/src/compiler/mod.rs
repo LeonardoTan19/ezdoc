@@ -17,7 +17,7 @@ use typst_layout::PagedDocument;
 use super::error::{Diagnostic, EngineError};
 use super::fonts::FontManager;
 use super::preamble::{generate_preamble, PreambleError};
-use super::rule::RuleConfig;
+use ezdoc_rules::RuleConfig;
 use world::EzdocWorld;
 
 /// 编译产物：排版完成的文档 + 编译警告。对外不透明（typst 类型不进公共
@@ -132,11 +132,11 @@ fn config_fingerprint(config: &RuleConfig) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::rule::RuleConfig;
+    use ezdoc_rules::rule::RuleConfig;
 
     fn gb_rule() -> RuleConfig {
         serde_yaml::from_str(include_str!(
-            "../../../../src/engine/schema/test/rule-config-full.yaml"
+            "../../../../../src/engine/schema/test/rule-config-full.yaml"
         ))
         .expect("fixture must parse")
     }
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(compiler.preamble_for(&config).unwrap(), first);
         // 配置变化：即使没有外部 epoch，也必须重新生成。
         let mut different = config.clone();
-        different.content.body.style.size = crate::engine::rule::CssLength("18pt".into());
+        different.content.body.style.size = ezdoc_rules::rule::CssLength("18pt".into());
         let second = compiler.preamble_for(&different).unwrap();
         assert_ne!(first, second, "config change must regenerate preamble");
         assert!(second.contains("size: 18pt"), "{second}");

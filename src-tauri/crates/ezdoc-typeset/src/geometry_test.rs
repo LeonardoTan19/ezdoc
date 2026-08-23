@@ -10,7 +10,7 @@ use typst::layout::{Frame, FrameItem};
 use typst_layout::PagedDocument;
 
 use super::preamble::generate_preamble;
-use super::rule::{CssLength, RuleConfig};
+use ezdoc_rules::rule::{CssLength, RuleConfig};
 
 /// 一行文字的实测几何。
 struct InkLine {
@@ -55,7 +55,7 @@ fn collect_lines(frame: &Frame, offset_x: f64, offset_y: f64, out: &mut Vec<InkL
 
 fn gb_rule() -> RuleConfig {
     serde_yaml::from_str(include_str!(
-        "../../../src/engine/schema/test/rule-config-full.yaml"
+        "../../../../src/engine/schema/test/rule-config-full.yaml"
     ))
     .expect("fixture must parse")
 }
@@ -361,15 +361,15 @@ fn to_33476(config: &mut RuleConfig) {
     ] {
         item.style.size = CssLength("16pt".into());
         item.paragraph.spacing.line_height = "10.39mm".into();
-        item.paragraph.spacing.before = crate::engine::rule::CssParagraphSpacing("0lines".into());
-        item.paragraph.spacing.after = crate::engine::rule::CssParagraphSpacing("0lines".into());
+        item.paragraph.spacing.before = ezdoc_rules::rule::CssParagraphSpacing("0lines".into());
+        item.paragraph.spacing.after = ezdoc_rules::rule::CssParagraphSpacing("0lines".into());
     }
     config.content.h1.style.size = CssLength("22pt".into());
     config.content.h1.paragraph.spacing.line_height = "10.39mm".into();
     config.content.h1.paragraph.spacing.before =
-        crate::engine::rule::CssParagraphSpacing("2lines".into());
+        ezdoc_rules::rule::CssParagraphSpacing("2lines".into());
     config.content.h1.paragraph.spacing.after =
-        crate::engine::rule::CssParagraphSpacing("1lines".into());
+        ezdoc_rules::rule::CssParagraphSpacing("1lines".into());
 }
 
 #[test]

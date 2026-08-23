@@ -1359,10 +1359,9 @@ name = "ezdoc"
 version = "0.2.3"
 dependencies = [
  "clap",
- "fontconfig-parser",
+ "ezdoc-rules",
+ "ezdoc-typeset",
  "log",
- "pulldown-cmark",
- "regex",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -1371,6 +1370,29 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-log",
  "tauri-plugin-opener",
+]
+
+[[package]]
+name = "ezdoc-rules"
+version = "0.2.3"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+]
+
+[[package]]
+name = "ezdoc-typeset"
+version = "0.2.3"
+dependencies = [
+ "ezdoc-rules",
+ "fontconfig-parser",
+ "pulldown-cmark",
+ "regex",
+ "serde",
+ "serde_json",
+ "serde_yaml",
  "typst",
  "typst-kit",
  "typst-layout",

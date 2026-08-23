@@ -1,6 +1,6 @@
 //! 排版引擎：Markdown + RuleConfig → Typst 源码 → 编译产物 → 导出。
 //!
-//! 本模块保持纯 Rust，不依赖 Tauri。这个文件就是全部公共表面，按抽象层次
+//! 本 crate 保持纯 Rust，不依赖 Tauri。这个文件就是全部公共表面，按抽象层次
 //! 分三块：
 //! - 能力层：`Engine` 门面（`compile` 产出不透明 `CompiledDocument`、
 //!   `lookup_fonts`）；
@@ -9,8 +9,8 @@
 //! - 会话层：`PreviewSession` 持 `Arc<Engine>`，包逐页缓存 + revision。
 //!
 //! compiler / fonts / markdown / preamble 都是内部实现包，越层引用会直接
-//! 编译失败（`ezdoc-cli` 作为独立 bin target 把本 crate 当外部库用，天然
-//! 验证公共表面自洽）。I/O 策略（落盘、协议响应、流式返回）归适配层：
+//! 编译失败（crate 边界强制分层）。规则定义与校验在上游 `ezdoc-rules`。
+//! I/O 策略（落盘、协议响应、流式返回）归适配层：
 //! Tauri command 在 `src-tauri/src/commands.rs`，自定义协议在
 //! `src-tauri/src/protocol.rs`；CLI / server 自行组合 `Engine` + `export`。
 
@@ -23,20 +23,15 @@ mod geometry_test;
 mod markdown;
 mod preamble;
 mod preview;
-// rule 是 TS 侧 Zod schema 的 serde 镜像，全部类型都是刻意的公共契约
-// （parity test 锚定），整体保持 pub。
-pub mod rule;
-// validate 是 rule 的值级校验（错误码 i18n-free，app 侧翻译）。
-pub mod validate;
 
 pub use compiler::CompiledDocument;
 pub use error::{Diagnostic, EngineError};
+// 规则层类型从 ezdoc-rules 透传，适配层可以只依赖本 crate。
+pub use ezdoc_rules::RuleConfig;
 pub use fonts::FontLookup;
 pub use markdown::EmitError;
 pub use preamble::PreambleError;
 pub use preview::{PageManifest, PreviewSession};
-pub use rule::RuleConfig;
-pub use validate::{validate_rule, ValidationErrorCode, ValidationIssue, ValidationResult};
 
 use std::path::PathBuf;
 use std::sync::Arc;

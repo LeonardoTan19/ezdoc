@@ -9,7 +9,7 @@ use pulldown_cmark::{Options, Parser};
 use super::events::{EzdocEvent, EzdocTag};
 use super::rewrite::rewrite;
 use super::sugar::SugarRegistry;
-use crate::engine::rule::ParserConfig;
+use ezdoc_rules::rule::ParserConfig;
 
 #[derive(Debug)]
 pub enum EmitError {
@@ -318,7 +318,7 @@ fn emit_end(buffers: &mut [String], tag: &EzdocTag) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::rule::ParserConfig;
+    use ezdoc_rules::rule::ParserConfig;
     use std::collections::BTreeMap;
 
     fn parser() -> ParserConfig {

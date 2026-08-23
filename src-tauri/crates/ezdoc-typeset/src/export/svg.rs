@@ -35,13 +35,13 @@ pub fn to_svg_pages(doc: &CompiledDocument) -> SvgPages {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::compiler::Compiler;
-    use crate::engine::rule::RuleConfig;
+    use crate::compiler::Compiler;
+    use ezdoc_rules::rule::RuleConfig;
     use std::path::PathBuf;
 
     fn gb_rule() -> RuleConfig {
         serde_yaml::from_str(include_str!(
-            "../../../../src/engine/schema/test/rule-config-full.yaml"
+            "../../../../../src/engine/schema/test/rule-config-full.yaml"
         ))
         .expect("fixture must parse")
     }

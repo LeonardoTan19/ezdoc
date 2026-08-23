@@ -12,7 +12,7 @@ pub fn to_pdf(doc: &CompiledDocument) -> Result<Vec<u8>, EngineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::compiler::Compiler;
+    use crate::compiler::Compiler;
     use std::path::PathBuf;
 
     #[test]

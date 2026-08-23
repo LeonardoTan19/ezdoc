@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use tauri::Manager;
 
-use crate::engine::PreviewSession;
+use ezdoc_typeset::PreviewSession;
 
 /// 注册 `ezdoc-page://` 协议。handler 直接读共享预览会话的缓存，
 /// 不与编译操作串行。

@@ -11,8 +11,8 @@ use std::sync::{Arc, RwLock};
 
 use super::error::{Diagnostic, EngineError};
 use super::export;
-use super::rule::RuleConfig;
 use super::Engine;
+use ezdoc_rules::RuleConfig;
 
 #[derive(Debug, serde::Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -128,7 +128,7 @@ mod tests {
 
     fn gb_rule() -> RuleConfig {
         serde_yaml::from_str(include_str!(
-            "../../../../src/engine/schema/test/rule-config-full.yaml"
+            "../../../../../src/engine/schema/test/rule-config-full.yaml"
         ))
         .expect("fixture must parse")
     }

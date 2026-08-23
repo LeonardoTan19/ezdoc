@@ -5,7 +5,7 @@
 //! 算法在 Rust 侧用查表数组 + 索引函数落成 Typst 编号，查表上界
 //! `NUMBER_TABLE_LIMIT`，超出由 `ezdoc-num-page` 回落阿拉伯数字。
 
-use crate::engine::rule::{ContentConfig, PaginationConfig, ParserConfig};
+use ezdoc_rules::rule::{ContentConfig, PaginationConfig, ParserConfig};
 use std::collections::BTreeSet;
 
 /// 查表上界。超出回落阿拉伯数字。
@@ -295,16 +295,16 @@ pub fn render_numbering_functions<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::rule::RuleConfig;
+    use ezdoc_rules::rule::RuleConfig;
     use std::collections::BTreeMap;
 
     fn fixture() -> BTreeMap<String, Vec<String>> {
-        let raw = include_str!("../../../../src/engine/utils/test/number-fixture.json");
+        let raw = include_str!("../../../../../src/engine/utils/test/number-fixture.json");
         serde_json::from_str(raw).expect("fixture must be valid JSON")
     }
 
     fn gb_rule() -> RuleConfig {
-        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
+        let raw = include_str!("../../../../../src/engine/schema/test/rule-config-full.yaml");
         serde_yaml::from_str(raw).expect("fixture must deserialize")
     }
 

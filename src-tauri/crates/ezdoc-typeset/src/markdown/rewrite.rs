@@ -14,7 +14,7 @@ use regex::Regex;
 
 use super::events::{EzdocEvent, EzdocTag};
 use super::sugar::{RewriteError, SugarRegistry};
-use crate::engine::rule::ParserConfig;
+use ezdoc_rules::rule::ParserConfig;
 
 /// 中间表示：块糖配对后，未处理的 pulldown 事件与糖事件并存，供第二遍统一映射。
 enum MidEvent<'a> {

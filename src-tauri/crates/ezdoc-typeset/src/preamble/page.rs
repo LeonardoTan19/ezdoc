@@ -5,7 +5,7 @@ use super::value::{
     css_color_to_typst, css_length_to_typst, font_stack_to_typst, number_literal,
     split_number_unit, LengthContext, ValueError,
 };
-use crate::engine::rule::{PageConfig, PaginationConfig};
+use ezdoc_rules::rule::{PageConfig, PaginationConfig};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,11 +217,11 @@ fn render_foreground(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::rule::RuleConfig;
+    use ezdoc_rules::rule::RuleConfig;
 
     fn gb_rule() -> RuleConfig {
         // Task 5 引入的同一份 fixture，避免手搓 RuleConfig
-        let raw = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
+        let raw = include_str!("../../../../../src/engine/schema/test/rule-config-full.yaml");
         serde_yaml::from_str(raw).expect("fixture must deserialize")
     }
 
@@ -332,15 +332,14 @@ mod tests {
 
         // bottom 锚点：margins.bottom = 35mm（fixture 默认），offset 换成 8pt。
         let mut bottom_pagination = rule.pagination.clone().expect("fixture has pagination");
-        bottom_pagination.position.vertical.offset =
-            crate::engine::rule::CssLength("8pt".to_owned());
+        bottom_pagination.position.vertical.offset = ezdoc_rules::rule::CssLength("8pt".to_owned());
         let out = render_page_rule(&rule.page, &bottom_pagination, &ctx()).unwrap();
         assert!(out.contains("dy: -(35mm - 8pt)"), "{out}");
 
         // top 锚点：margins.top = 37mm（fixture 默认），offset 同样换成 8pt。
         let mut top_pagination = rule.pagination.expect("fixture has pagination");
         top_pagination.position.vertical.anchor = "top".to_owned();
-        top_pagination.position.vertical.offset = crate::engine::rule::CssLength("8pt".to_owned());
+        top_pagination.position.vertical.offset = ezdoc_rules::rule::CssLength("8pt".to_owned());
         let out = render_page_rule(&rule.page, &top_pagination, &ctx()).unwrap();
         assert!(out.contains("dy: 37mm + 8pt"), "{out}");
     }

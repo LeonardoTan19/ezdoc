@@ -11,7 +11,7 @@ use typst::utils::LazyHash;
 use typst::{Library, LibraryExt};
 
 #[cfg(test)]
-use crate::engine::fonts;
+use crate::fonts;
 use typst_kit::fonts::FontStore;
 
 pub struct EzdocWorld {

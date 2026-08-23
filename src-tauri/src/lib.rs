@@ -4,7 +4,6 @@ use tauri_plugin_log::{Target, TargetKind};
 use tauri_plugin_opener::OpenerExt;
 
 mod commands;
-pub mod engine;
 mod protocol;
 
 fn external_navigation_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
@@ -59,13 +58,13 @@ pub fn run() {
     // 直接 manage `Arc<Engine>` 即可并发调用。构造立即返回：系统字体扫描
     // （~18-27s debug）在后台线程跑并落磁盘缓存，之后的启动毫秒级可用。
     // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
-    let engine = Arc::new(engine::Engine::new(
+    let engine = Arc::new(ezdoc_typeset::Engine::new(
         &[],
         std::env::current_dir().unwrap_or_default(),
     ));
     // 预览会话（逐页 SVG 缓存 + revision）与引擎分离管理：
     // preview_compile command 与 ezdoc-page 协议共享同一个会话。
-    let preview = Arc::new(engine::PreviewSession::new(engine.clone()));
+    let preview = Arc::new(ezdoc_typeset::PreviewSession::new(engine.clone()));
 
     protocol::register_protocol(builder)
         .manage(engine)

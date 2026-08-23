@@ -11,11 +11,11 @@ pub use page::PreambleError;
 const EZDOC_UNKNOWN_DEFINITION: &str =
     "#let ezdoc-unknown(tag: \"\") = text(fill: rgb(\"#d00\"))[ezdoc-unknown: #tag]\n";
 
-use crate::engine::preamble::content::{render_body_rules, render_heading_rules};
-use crate::engine::preamble::numbering::render_numbering_functions;
-use crate::engine::preamble::page::render_page_rule;
-use crate::engine::preamble::value::{css_length_to_pt_with_font_base, LengthContext};
-use crate::engine::rule::{
+use crate::preamble::content::{render_body_rules, render_heading_rules};
+use crate::preamble::numbering::render_numbering_functions;
+use crate::preamble::page::render_page_rule;
+use crate::preamble::value::{css_length_to_pt_with_font_base, LengthContext};
+use ezdoc_rules::rule::{
     CssLength, PaginationAnchor, PaginationConfig, PaginationPositionConfig, PaginationStyleColors,
     PaginationStyleConfig, RuleConfig, TextFontConfig,
 };
@@ -153,14 +153,14 @@ pub fn generate_preamble(config: &RuleConfig) -> Result<String, PreambleError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::rule::RuleConfig;
+    use ezdoc_rules::rule::RuleConfig;
 
     /// 从共享 fixture 解析内置规则。preamble 各测试模块（content/page/numbering）
     /// 各自的 `fn gb_rule()` 也是这套模式；此处照抄，路径同 rule.rs 的 FULL 常量。
     fn gb_rule() -> RuleConfig {
-        // 本文件在 src-tauri/src/engine/preamble/，比 rule.rs 深一级，需 4 个 ../。
+        // 本文件在 src-tauri/crates/ezdoc-typeset/src/preamble/，回仓库根需 5 个 ../。
         serde_yaml::from_str(include_str!(
-            "../../../../src/engine/schema/test/rule-config-full.yaml"
+            "../../../../../src/engine/schema/test/rule-config-full.yaml"
         ))
         .expect("fixture must parse")
     }

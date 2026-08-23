@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use crate::engine::{
+use ezdoc_typeset::{
     export, Diagnostic, Engine, EngineError, FontLookup, PageManifest, PreviewSession, RuleConfig,
 };
 

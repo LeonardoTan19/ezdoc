@@ -7,7 +7,7 @@ pub mod local_style;
 use std::sync::OnceLock;
 
 use super::events::EzdocEvent;
-use crate::engine::rule::ParserConfig;
+use ezdoc_rules::rule::ParserConfig;
 
 /// 改写层错误。`rewrite` 与糖的 `parse_descriptor` 共用。
 ///

@@ -1,4 +1,4 @@
-// src-tauri/src/engine/rule.rs
+// src-tauri/crates/ezdoc-rules/src/rule.rs
 //
 // serde 镜像：真相源是 TS 侧 `src/engine/schema/` 下的 Zod schema。见该目录下
 // `schema-traversal.ts` 顶部注释，为何这里手写而非 codegen。
@@ -325,7 +325,7 @@ mod tests {
     use super::*;
 
     /// fixture 与 TS 侧共用，路径相对 src-tauri/
-    const FULL: &str = include_str!("../../../src/engine/schema/test/rule-config-full.yaml");
+    const FULL: &str = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
 
     #[test]
     fn full_fixture_round_trips_without_loss() {

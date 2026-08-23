@@ -1,0 +1,24 @@
+[package]
+name = "ezdoc-typeset"
+version = "0.2.3"
+edition = "2021"
+
+[dependencies]
+ezdoc-rules = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+pulldown-cmark = "0.13.4"
+typst = "0.15.1"
+typst-kit = { version = "0.15.1", features = ["scan-fonts"] }
+typst-layout = "0.15.1"
+typst-pdf = "0.15.1"
+typst-svg = "0.15.1"
+
+# Linux/BSD 下与 fontdb 相同的 fontconfig 解析（字体缓存失效指纹需要拿到
+# fontconfig 配置里的 `<dir>` 列表）。版本与 fontdb 0.23 对齐，避免重复编译。
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))'.dependencies]
+fontconfig-parser = { version = "0.5", default-features = false }
+
+[dev-dependencies]
+serde_yaml = { workspace = true }

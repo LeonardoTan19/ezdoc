@@ -6,8 +6,8 @@
 //! UNSAFE 段拒绝）整体沿用 prescan.rs 现有实现。
 
 use super::{BlockSugar, RewriteError};
-use crate::engine::markdown::events::EzdocEvent;
-use crate::engine::rule::ParserConfig;
+use crate::markdown::events::EzdocEvent;
+use ezdoc_rules::rule::ParserConfig;
 
 /// 从 TS local-style-patterns 搬：`{__proto__, prototype, constructor}`。
 /// 比 TS 多 `..`（格式 pattern 已排除，这里更严）与空段（`content..secret` 的 `..` 语义）。
@@ -189,7 +189,7 @@ impl BlockSugar for LocalStyleSugar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::rule::ParserConfig;
+    use ezdoc_rules::rule::ParserConfig;
     use std::collections::BTreeMap;
 
     fn parser() -> ParserConfig {
