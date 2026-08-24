@@ -21,6 +21,8 @@ mod fonts;
 #[cfg(test)]
 mod geometry_test;
 mod markdown;
+#[cfg(test)]
+mod migration_lock_test;
 mod preamble;
 mod preview;
 
