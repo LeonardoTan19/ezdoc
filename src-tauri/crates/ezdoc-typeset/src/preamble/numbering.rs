@@ -161,8 +161,8 @@ const INDEX_PLACEHOLDERS: &[(&str, &str)] = &[
     ("{arabicIndex}", "arabic"),
 ];
 
-/// 镜像 v0.1 `getDefaultHeadingStyle`。h2/h3/h4 有默认模板；h1 与 h5+ 不编号。
-/// v0.1 的 h3 默认 `"  {zhHansIndex}"` 带两个前导空格缩进 hack，兜底时裁剪掉。
+/// 默认标题编号样式：h2/h3/h4 有默认模板；h1 与 h5+ 不编号。
+/// h3 默认 `"  {zhHansIndex}"` 带两个前导空格缩进 hack，兜底时裁剪掉。
 fn default_index_style(level: u8) -> Option<&'static str> {
     match level {
         2 => Some("{zhHansIndex}"),
@@ -299,7 +299,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn fixture() -> BTreeMap<String, Vec<String>> {
-        let raw = include_str!("../../../../../src/engine/utils/test/number-fixture.json");
+        let raw = include_str!("fixtures/number-fixture.json");
         serde_json::from_str(raw).expect("fixture must be valid JSON")
     }
 
@@ -438,14 +438,14 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_v01_heading_style_when_index_missing() {
-        // 镜像 v0.1：headingStyles 与 content.index 都没有时走 getDefaultHeadingStyle
+    fn defaults_to_builtin_heading_style_when_index_missing() {
+        // headingStyles 与 content.index 都没有时走默认标题样式
         let mut rule = gb_rule();
         rule.parser.heading_styles = None;
         rule.content.h1.style.index = None;
         rule.content.h2.style.index = None;
         let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
-        // h2 缺省兜底 → {zhHansIndex} 仍编号（v0.1 行为）
+        // h2 缺省兜底 → {zhHansIndex} 仍编号
         assert!(out.contains("if level == 2"), "{out}");
         assert!(out.contains("zhHans"), "{out}");
         // h1 缺省不编号（getDefaultHeadingStyle(h1) == ""）

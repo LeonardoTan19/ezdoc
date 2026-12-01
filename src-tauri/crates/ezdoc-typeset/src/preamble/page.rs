@@ -102,7 +102,7 @@ pub fn render_page_rule(
     pagination: &PaginationConfig,
     ctx: &LengthContext,
 ) -> Result<String, PreambleError> {
-    // v0.1 `resolvePageDimensions`：landscape 时交换宽高（dimensions 存的是
+    // landscape 时交换宽高（dimensions 存的是
     // 纸的固有宽高，orientation 决定哪个尺寸上纸的哪一边）。
     let (width, height) = if page.orientation == "landscape" {
         (&page.dimensions.height.0, &page.dimensions.width.0)
@@ -161,7 +161,7 @@ fn render_foreground(
         "top" => css_length_to_typst(&page.margins.top.0, ctx)?.literal,
         _ => css_length_to_typst(&page.margins.bottom.0, ctx)?.literal,
     };
-    // v0.1 语义：offset 从版心边缘量、向下为正。
+    // offset 从版心边缘量、向下为正。
     // top 锚点：dy = margin + offset（都向下）
     // bottom 锚点：dy = -(margin − offset)（向上为负）
     let dy = match vertical_anchor {
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn landscape_swaps_width_and_height() {
-        // v0.1 resolvePageDimensions：orientation == "landscape" 时交换宽高。
+        // orientation == "landscape" 时交换宽高。
         // fixture 的 dimensions 是 210mm×297mm，交换后 297mm×210mm。
         let rule = gb_rule();
         let mut page = rule.page.clone();
@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn bottom_page_number_offset_is_measured_from_paper_edge() {
-        // vertical.offset 从版心边缘量、向下为正（v0.1 use-pagination-display 语义）；
+        // vertical.offset 从版心边缘量、向下为正；
         // Typst place(bottom) 从纸底量。35mm 边距 − 17mm 偏移 = 18mm，向上故取负。
         let rule = gb_rule();
         let pagination = rule.pagination.expect("fixture has pagination");

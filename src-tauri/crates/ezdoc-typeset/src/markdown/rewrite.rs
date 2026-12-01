@@ -204,7 +204,7 @@ fn emit_inline_text(
 }
 
 /// 裸 URL / 邮箱自动成链（pulldown 不原生支持 GFM autolink，spike 已验证缺失）。
-/// 用简化正则，不移植 linkify-it 完整正则（Rust regex 无 Unicode 属性类支持）。
+/// 用简化正则：Rust regex 无 Unicode 属性类支持。
 fn linkify_text(text: &str, out: &mut Vec<EzdocEvent>) {
     static URL_RE: OnceLock<Regex> = OnceLock::new();
     static EMAIL_RE: OnceLock<Regex> = OnceLock::new();
@@ -298,7 +298,7 @@ fn map_events(
     let mut dis_list = 0usize;
     // disabled 列表内被上提为段落的 tight item 记录（每 item 一档；嵌套列表项各自独立）。
     let mut item_para: Vec<()> = Vec::new();
-    // 当前 Image 深度：alt 内容（Text 等）不发射，对位现 emit.rs Image 不输出 children。
+    // 当前 Image 深度：alt 内容（Text 等）不发射。
     let mut image_depth = 0usize;
 
     macro_rules! flush_text {
@@ -370,7 +370,7 @@ fn map_events(
                 flush_text!();
                 out.push(EzdocEvent::Rule);
             }
-            // HTML 事件在 rewrite 层直接丢弃（对位现 parser.html == false 行为）。
+            // HTML 事件在 rewrite 层直接丢弃（parser.html == false 的行为）。
             Event::Html(_) | Event::InlineHtml(_) => {
                 flush_text!();
             }
@@ -460,7 +460,7 @@ fn map_events(
                 }
             }
             Event::Start(Tag::HtmlBlock) => {
-                // HTML 块整体丢弃（对位现 parser.html == false 行为）。
+                // HTML 块整体丢弃（parser.html == false 的行为）。
                 flush_text!();
             }
             Event::Start(Tag::CodeBlock(kind)) => {

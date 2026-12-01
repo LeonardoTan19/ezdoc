@@ -1,7 +1,7 @@
 // src-tauri/crates/ezdoc-rules/src/rule.rs
 //
-// serde 镜像：真相源是 TS 侧 `src/engine/schema/` 下的 Zod schema。见该目录下
-// `schema-traversal.ts` 顶部注释，为何这里手写而非 codegen。
+// `RuleConfig` 的手写 serde 定义：需要保留字段的缺省 / null / 值三态语义，
+// 见下方 `deserialize_present`。
 
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -137,7 +137,7 @@ pub struct ContentItemConfig {
     pub paragraph: ParagraphConfig,
 }
 
-/// 对位 Zod 的 `.catchall(ContentItemConfigSchema)`：body + h1–h4 必需，其余落进 extra。
+/// body + h1–h4 必需，其余标题层级落进 extra。
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ContentConfig {
     pub body: ContentItemConfig,

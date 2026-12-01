@@ -1,5 +1,4 @@
-//! CSS 值 → Typst 值。这一层是 v0.1 `engine/compiler/serializer` 的对位物：
-//! 那边把值写成 CSS 声明，这边把值写成 Typst 表达式字面量。
+//! CSS 值 → Typst 值：把 CSS 声明的值转成 Typst 表达式字面量。
 
 use std::fmt;
 

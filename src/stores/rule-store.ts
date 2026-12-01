@@ -1,8 +1,7 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { RuleConfig } from "@/engine"
-import { getBuiltinRules, validateRule } from "@/engine"
-import type { ValidationResult } from "@/engine"
+import { getBuiltinRules } from "@/engine"
 import { RuleConfigSchema } from "@/engine/schema"
 
 const RULE_STORAGE_KEY = "ezdoc-rule"
@@ -41,7 +40,6 @@ interface RuleState {
   availableRules: RuleConfig[]
 
   loadRule: (rule: RuleConfig) => void
-  saveRule: (rule: RuleConfig) => ValidationResult
   initializeRule: () => void
 }
 
@@ -53,32 +51,10 @@ export const useRuleStore = create<RuleState>()(
       availableRules: [],
 
       loadRule(rule) {
-        const validation = validateRule(rule)
-        if (!validation.valid) {
-          throw new Error(`Invalid rule: ${validation.errors.join(", ")}`)
-        }
         set({
           currentRule: rule,
           ruleOrigin: classifyOrigin(rule),
         })
-      },
-
-      saveRule(rule) {
-        const validation = validateRule(rule)
-        if (!validation.valid) {
-          throw new Error(`Invalid rule: ${validation.errors.join(", ")}`)
-        }
-        // Persistence only fires when `set` is called below, which happens
-        // solely for the current rule. Saving a non-current rule validates
-        // but does NOT persist.
-        const current = get().currentRule
-        if (current && current.name === rule.name) {
-          set({
-            currentRule: rule,
-            ruleOrigin: classifyOrigin(rule),
-          })
-        }
-        return validation
       },
 
       initializeRule() {

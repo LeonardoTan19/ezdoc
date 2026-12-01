@@ -21,15 +21,15 @@ mod fonts;
 #[cfg(test)]
 mod geometry_test;
 mod markdown;
-#[cfg(test)]
-mod migration_lock_test;
 mod preamble;
 mod preview;
 
 pub use compiler::CompiledDocument;
 pub use error::{Diagnostic, EngineError};
-// 规则层类型从 ezdoc-rules 透传，适配层可以只依赖本 crate。
-pub use ezdoc_rules::RuleConfig;
+// 规则层类型与校验从 ezdoc-rules 透传，适配层可以只依赖本 crate。
+pub use ezdoc_rules::{
+    validate_rule, RuleConfig, ValidationErrorCode, ValidationIssue, ValidationResult,
+};
 pub use fonts::FontLookup;
 pub use markdown::EmitError;
 pub use preamble::PreambleError;
@@ -70,6 +70,12 @@ impl Engine {
         markdown: &str,
         config: &RuleConfig,
     ) -> Result<CompiledDocument, EngineError> {
+        // 语义校验与编译绑在一起：调用方（预览 / 导出 / CLI）无法绕过。
+        // 校验只有 ezdoc-rules 一份实现，前端不再重复。
+        let validation = validate_rule(config);
+        if !validation.valid {
+            return Err(EngineError::InvalidRule(validation));
+        }
         let source = self.compiler.build_source(markdown, config)?;
         self.compiler.compile(&source)
     }

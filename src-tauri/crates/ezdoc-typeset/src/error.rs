@@ -7,6 +7,8 @@
 
 use std::fmt;
 
+use ezdoc_rules::ValidationResult;
+
 use super::markdown::EmitError;
 use super::preamble::PreambleError;
 
@@ -22,6 +24,9 @@ pub struct Diagnostic {
 
 #[derive(Debug)]
 pub enum EngineError {
+    /// 规则值级校验失败（语义层）。结构层在 serde 反序列化时已挡掉，
+    /// 走不到这里。`issues` 原样透传，适配层按 code 翻译。
+    InvalidRule(ValidationResult),
     Preamble(PreambleError),
     Emit(EmitError),
     /// typst 编译失败。携带结构化诊断（含 span），适配层原样透传给前端，
@@ -35,6 +40,7 @@ pub enum EngineError {
 impl fmt::Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::InvalidRule(v) => write!(f, "rule: {}", v.errors.join("; ")),
             Self::Preamble(e) => write!(f, "preamble: {e}"),
             Self::Emit(e) => write!(f, "emit: {e:?}"),
             Self::Compile(diags) => {

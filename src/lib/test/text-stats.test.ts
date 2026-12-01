@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest"
 import { countChars, countWords } from "../text-stats"
 
 /**
- * doc-store 里被替换掉的原实现。单趟扫描版必须与它逐字节等价，
- * 否则状态栏的数字会在这次重构里悄悄变掉。
+ * 直白的逐条正则参考实现。单趟扫描版必须与它逐字节等价，
+ * 否则状态栏的数字会悄悄变掉。
  */
-function legacyCountWords(text: string): number {
+function referenceCountWords(text: string): number {
   if (!text) return 0
   const plainText = text
     .replace(/!\[.*?\]\(.*?\)/g, "")
@@ -42,7 +42,7 @@ const CASES: Array<[string, string]> = [
 
 describe("countWords", () => {
   it.each(CASES)("与原实现一致：%s", (_label, input) => {
-    expect(countWords(input)).toBe(legacyCountWords(input))
+    expect(countWords(input)).toBe(referenceCountWords(input))
   })
 
   it("中文按字计、西文按词计", () => {

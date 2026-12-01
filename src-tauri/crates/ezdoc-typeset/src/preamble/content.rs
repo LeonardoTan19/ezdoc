@@ -11,7 +11,7 @@ use ezdoc_rules::rule::{ContentConfig, ContentItemConfig, ParserConfig};
 /// CSS `line-height`（总行高）→ Typst `leading`（行盒空隙）。
 ///
 /// 前提是调用方同时发出 `top-edge: 0.75em, bottom-edge: -0.25em` 把行盒钉成
-/// 1em —— 否则 leading 要减字体自身的 ascender/descender，随字体变化无法移植。
+/// 1em —— 否则 leading 要减字体自身的 ascender/descender，随字体变化而不可行。
 pub fn line_height_to_leading(
     line_height: &str,
     font_size_pt: f64,
@@ -29,7 +29,7 @@ pub fn line_height_to_leading(
 
 /// 每行字数 → Typst `tracking`（字符后附加间距）。
 ///
-/// v0.1 用 CSS `calc()` 算 letter-spacing 达到同样效果。负值是正常的：
+/// 用 CSS 的等价做法是 `calc()` 算 letter-spacing。负值是正常的：
 /// 16pt 的全宽 CJK 字形本身就比 28 字格宽。
 pub fn chars_per_line_to_tracking(chars: f64, content_width_pt: f64, font_size_pt: f64) -> String {
     if chars <= 0.0 {
@@ -77,7 +77,7 @@ fn text_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String
     Ok(args)
 }
 
-/// 段前/段后间距的折叠值。v0.1 相邻块 vertical margin 折叠取较大者；
+/// 段前/段后间距的折叠值：相邻块 vertical margin 折叠取较大者；
 /// 全零时返回 `0pt`。
 fn collapsed_before_after(
     item: &ContentItemConfig,
@@ -136,7 +136,7 @@ fn par_args(
         ),
         format!("spacing: {spacing}"),
         // `first-line-indent` 默认 `all: false`：标题后/文档开头的首行不缩进，
-        // 与 v0.1 的 `p { text-indent }`（每段都缩进）不一致。`all: true` 让所有
+        // 与 CSS `p { text-indent }`（每段都缩进）不一致。`all: true` 让所有
         // 段落缩进；amount 为 0 时本就无缩进，不受影响。
         format!(
             "first-line-indent: (amount: {}, all: true)",
@@ -233,8 +233,7 @@ pub fn render_body_rules(
 }
 
 /// 收集该级标题的 (level, item)。命名的 h1–h4 之外，`extra` 里形如 `h5`/`h6`
-/// 的键也是受支持的层级（镜像 v0.1 `resolveHeadingTargets` 的 `/^h(\d+)$/`
-/// 匹配），非 `hN` 键（如 `note`）丢弃。
+/// 的键也是受支持的层级（匹配 `/^h(\d+)$/`），非 `hN` 键（如 `note`）丢弃。
 fn heading_targets(content: &ContentConfig) -> Vec<(u32, &ContentItemConfig)> {
     let mut targets = vec![
         (1, &content.h1),
@@ -466,7 +465,7 @@ mod tests {
 
     #[test]
     fn body_par_spacing_folds_before_after_on_top_of_leading() {
-        // before/after 非零时，v0.1 相邻块 margin 折叠取较大者，叠在 leading 上。
+        // before/after 非零时，相邻块 margin 折叠取较大者，叠在 leading 上。
         let mut rule = gb_rule();
         rule.content.body.paragraph.spacing.before =
             ezdoc_rules::rule::CssParagraphSpacing("1lines".into());
@@ -626,7 +625,7 @@ mod tests {
 
     #[test]
     fn h0_heading_key_is_skipped() {
-        // v0.1 resolveHeadingTargets 拒绝 headingIndex < 1：h0 不能产出 level: 0
+        // 拒绝 headingIndex < 1：h0 不能产出 level: 0
         let mut rule = gb_rule();
         let h0 = rule.content.h1.clone();
         rule.content.extra.insert("h0".to_owned(), h0);

@@ -25,6 +25,8 @@ import {
   type SettingsSection,
 } from "./nav-sections"
 import { parseRuleYaml } from "@/engine/schema/yaml-mapper"
+import { trackedInvoke } from "@/lib/tauri"
+import type { RuleValidationResult } from "@/lib/types"
 import { buildLevelTemplate } from "./level-template"
 
 function clone<T>(value: T): T {
@@ -299,7 +301,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!draft.rule) return
     setSaving(true)
     setError("")
@@ -325,6 +327,17 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
         return
       }
       const nextRule: RuleConfig = parsed.data
+
+      // 结构层由上面的 Zod 挡住；值级（语义）校验只有 Rust 一份实现，
+      // 走 IPC 拿结果，前端不再维护第二份校验逻辑。
+      const validation = await trackedInvoke<RuleValidationResult>(
+        "validate_rule",
+        { config: nextRule }
+      )
+      if (!validation.valid) {
+        setError(validation.errors.join("; "))
+        return
+      }
 
       // Persist + compile the rule; the preview recompiles off the store.
       useRuleStore.getState().loadRule(nextRule)

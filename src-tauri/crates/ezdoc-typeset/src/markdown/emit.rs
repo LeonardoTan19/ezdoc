@@ -54,7 +54,7 @@ fn gives_break_opportunity(c: char) -> bool {
     )
 }
 
-/// 给超长无断点串插零宽空格（U+200B），对位 v0.1 `overflow-wrap: break-word`。
+/// 给超长无断点串插零宽空格（U+200B），等价于 CSS `overflow-wrap: break-word`。
 pub fn soften_long_runs(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut run = String::new();
@@ -567,7 +567,7 @@ mod tests {
 
     #[test]
     fn image_alt_text_is_not_emitted() {
-        // Image 的 alt 文本不得泄漏到正文（对位现 emit.rs Image 不输出 children）。
+        // Image 的 alt 文本不得泄漏到正文（Image 节点不输出 children）。
         let out = emit("见下图 ![alt text](img.png) 吧\n", &parser()).unwrap();
         assert!(
             !out.contains("alt text"),

@@ -1,8 +1,7 @@
 //! `RuleConfig` 值级校验。
 //!
-//! 由 TS 侧 `src/engine/compiler/validator.ts` 移植而来，错误码与 issue path
-//! 与 TS 完全一致（app 层 `ERROR_CODE_TO_I18N_KEY` 依赖这一点）。真相源迁到
-//! Rust 后，这里是唯一的校验实现；TS 不再持有第二份。
+//! 错误码 i18n-free，文案由 app 侧按 `code` 翻译；issue path 稳定，
+//! 序列化后直接回传前端。
 //!
 //! 结构级错误（字段缺失、类型不对）由 serde 反序列化兜住，不在本模块产出；
 //! 枚举里保留结构级错误码是给适配层用的：serde 失败时适配层挑一个结构码
@@ -473,7 +472,7 @@ fn validate_parser(rule: &RuleConfig, issues: &mut Vec<ValidationIssue>) {
     }
 }
 
-// ─── 分页格式表达式求值器（移植自 template-expression-utils.ts）──────────────
+// ─── 分页格式表达式求值器 ────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {

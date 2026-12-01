@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use ezdoc_typeset::{
     export, Diagnostic, Engine, EngineError, FontLookup, PageManifest, PreviewSession, RuleConfig,
+    ValidationResult,
 };
 
 /// Tauri command 的统一错误返回。`code` 给前端做 i18n 映射，`message` 给日志/
@@ -35,6 +36,7 @@ impl CommandError {
 impl From<EngineError> for CommandError {
     fn from(e: EngineError) -> Self {
         let code = match &e {
+            EngineError::InvalidRule(_) => "RULE_INVALID",
             EngineError::Preamble(_)
             | EngineError::Emit(_)
             | EngineError::Compile(_)
@@ -44,6 +46,19 @@ impl From<EngineError> for CommandError {
         let message = e.to_string();
         let diagnostics = match e {
             EngineError::Compile(diags) => Some(diags),
+            // 规则 issue 没有源码 span，塞进 diagnostics 只为复用前端的
+            // 「逐条错误」呈现；message 已是 `path: CODE` 形态。
+            EngineError::InvalidRule(v) => Some(
+                v.errors
+                    .into_iter()
+                    .map(|message| Diagnostic {
+                        severity: "error".to_owned(),
+                        message,
+                        start: None,
+                        end: None,
+                    })
+                    .collect(),
+            ),
             _ => None,
         };
         Self {
@@ -66,6 +81,14 @@ pub fn preview_compile(
     state
         .compile(&markdown, &config)
         .map_err(CommandError::from)
+}
+
+/// 规则值级校验（语义层）。结构层由 `RuleConfig` 反序列化兜住：形状不对时
+/// 这个命令直接以 IPC 错误返回。预览/导出在 Rust 内部同样校验，这里只给前端
+/// 保存前的即时反馈——校验实现只有 `ezdoc-rules` 一份。
+#[tauri::command]
+pub fn validate_rule(config: RuleConfig) -> ValidationResult {
+    ezdoc_typeset::validate_rule(&config)
 }
 
 /// 检查规则声明的字体名在本机找不找得到。走常驻 `Engine` 的 FontManager，

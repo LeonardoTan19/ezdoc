@@ -32,3 +32,23 @@ export type CommandError = {
   message: string
   diagnostics?: TypstDiagnostic[]
 }
+
+/**
+ * 规则值级校验结果（Rust 侧 `ezdoc-rules::validate_rule`）。
+ * 错误码 i18n-free，文案由前端按 `code` 翻译；`message` 字段保留为空串，
+ * 只为维持传输形状。
+ */
+export type RuleValidationIssue = {
+  level: "error" | "warning"
+  path: string
+  code: string
+  message: string
+  params?: Record<string, string>
+}
+
+export type RuleValidationResult = {
+  valid: boolean
+  /** `path: CODE` 形态，可直接拼接展示。 */
+  errors: string[]
+  issues: RuleValidationIssue[]
+}

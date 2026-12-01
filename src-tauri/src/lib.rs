@@ -51,7 +51,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_fonts,
             commands::preview_compile,
-            commands::export_pdf
+            commands::export_pdf,
+            commands::validate_rule
         ]);
 
     // Engine 内部是 `&self` 并发模型（Arc<FontStore> + per-request world），

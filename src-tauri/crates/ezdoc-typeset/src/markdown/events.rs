@@ -59,7 +59,7 @@ pub enum EzdocEvent {
     /// 分隔线。
     Rule,
     /// `:::descriptor` 容器开事件。rules 为空时仍发容器事件，emitter 侧只
-    /// 透传 children（同 v0.1「空 rules 只发 children」）。
+    /// 透传 children。
     ContainerStart {
         rules: Vec<(String, String)>,
     },

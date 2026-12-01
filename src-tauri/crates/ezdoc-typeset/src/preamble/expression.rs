@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn passes_arithmetic_through_to_typst() {
-        // 不移植 TS 那 259 行 AST 求值器：Typst 的表达式文法是这个小文法的超集
+        // Typst 的表达式文法是这个小文法的超集，四则运算直接透传即可
         assert_eq!(
             compile_page_expression("currentPage + 1").unwrap(),
             "here().page() + 1"

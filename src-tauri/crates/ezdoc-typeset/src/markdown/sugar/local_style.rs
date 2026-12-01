@@ -13,7 +13,7 @@ use ezdoc_rules::rule::ParserConfig;
 /// 比 TS 多 `..`（格式 pattern 已排除，这里更严）与空段（`content..secret` 的 `..` 语义）。
 const UNSAFE_PATH_SEGMENT_SET: &[&str] = &["..", "constructor", "prototype", "__proto__"];
 
-/// path 是否直接 valid（镜像 TS validateLocalStyleTargetPath + pattern）：
+/// path 是否直接 valid：
 /// `content.` 前缀、至少两段、每段 `[a-zA-Z_][\w]*`、无 unsafe 段。
 fn canonical_if_valid(path: &str) -> Option<String> {
     if !path.starts_with("content.") {
@@ -41,10 +41,10 @@ fn canonical_if_valid(path: &str) -> Option<String> {
     Some(path.to_owned())
 }
 
-/// path 解析（镜像 TS resolveLocalStyleTargetPath + resolveCanonicalLocalStylePath）：
+/// path 解析：
 /// 1. 先做安全边界：key 任一 unsafe 段（空段/`..`/UNSAFE_SET）→ Err，绝不静默跳过；
 /// 2. 直接 valid → Some；3. 别名 → target canonical；4. 含 `.` 的 key 补 `content.`。
-/// 解析全失败（safe-but-unresolvable）→ Ok(None)（静默跳过，镜像 TS 返回 null）。
+/// 解析全失败（safe-but-unresolvable）→ Ok(None)（静默跳过）。
 fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, RewriteError> {
     let key = key.trim();
     if key
@@ -69,7 +69,7 @@ fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, Rewr
     Ok(None)
 }
 
-/// value 剥单/双引号（镜像 TS normalizeLocalStyleValue 的引号处理）。
+/// value 剥单/双引号。
 fn strip_quotes(value: &str) -> String {
     let v = value.trim();
     let bytes = v.as_bytes();
@@ -82,7 +82,7 @@ fn strip_quotes(value: &str) -> String {
     }
 }
 
-/// 解析 descriptor 为规则列表（v0.1 语义）：
+/// 解析 descriptor 为规则列表：
 /// `:::a: 1; b: 2` → [("content.a", "1"), ("content.b", "2")]。
 /// 按 `;`/`；` 切多规则；每规则首个 `:`/`：` 切 path/value。
 fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)>, RewriteError> {
@@ -92,7 +92,7 @@ fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)
         if segment.is_empty() {
             continue;
         }
-        // 无 `:`/`：` 分隔：v0.1 视为无效规则静默跳过（容器结构保留，rules 可能空）。
+        // 无 `:`/`：` 分隔：视为无效规则静默跳过（容器结构保留，rules 可能空）。
         let Some(sep) = segment.find([':', '：']) else {
             continue;
         };
@@ -175,8 +175,7 @@ impl BlockSugar for LocalStyleSugar {
         desc: &str,
         parser: &ParserConfig,
     ) -> Result<Option<EzdocEvent>, RewriteError> {
-        // rules 为空（safe-but-unresolvable）仍发容器事件，emitter 侧只透传 children，
-        // 同 v0.1「空 rules 只发 children」。
+        // rules 为空（safe-but-unresolvable）仍发容器事件，emitter 侧只透传 children。
         let rules = parse_rules(desc, parser)?;
         Ok(Some(EzdocEvent::ContainerStart { rules }))
     }
@@ -283,7 +282,7 @@ mod tests {
 
     #[test]
     fn rule_without_separator_is_skipped() {
-        // 无 `:`/`：` 分隔：v0.1 视为无效规则静默跳过（容器结构保留）。
+        // 无 `:`/`：` 分隔：视为无效规则静默跳过（容器结构保留）。
         assert_eq!(
             rules("content.a: 1; justtext"),
             vec![("content.a".to_owned(), "1".to_owned())]

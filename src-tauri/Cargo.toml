@@ -1,4 +1,4 @@
-# Cargo workspace（rule-schema-v2 §2.1）：
+# Cargo workspace：
 # - crates/ezdoc-rules   规则层（作者格式解析、IR、语义校验；无 typst 依赖）
 # - crates/ezdoc-typeset 排版层（preamble/markdown/compiler/export/preview/fonts）
 # - 根包 ezdoc           Tauri 适配器 + ezdoc-cli，只组合上面两个 crate。
