@@ -6,9 +6,9 @@ import type { RuleConfig } from "@/engine"
 const { preview } = vi.hoisted(() => ({ preview: vi.fn() }))
 vi.mock("@/host", () => ({ engine: { preview } }))
 
-// jsdom 不把 localStorage 暴露到 globalThis（与 A4Paper.test 同因）。rule-store 的
-// persist 中间件在「模块加载时」就求值 storage getter，必须在本模块任何 store 导入
-// 之前补好 mock，所以下面用动态导入。
+// jsdom doesn't expose localStorage on globalThis. The persist middleware evaluates
+// its storage getter at module load, so install the shim before importing any store
+// (hence the dynamic imports below).
 if (typeof globalThis.localStorage === "undefined") {
   const backing = new Map<string, string>()
   Object.defineProperty(globalThis, "localStorage", {
@@ -40,7 +40,7 @@ function makeManifest(revision: number): PageManifest {
 
 const { usePreviewPipeline } = await import("../use-preview-pipeline")
 
-/** 推进到调度器落地：窗口 + 一帧 + 微任务。 */
+/** Advance past the window, one frame and the microtasks. */
 async function settle(ms = 200) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
@@ -51,7 +51,7 @@ describe("usePreviewPipeline", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     preview.mockReset()
-    // 默认实现：revision 逐次递增，模拟 engine 单调 revision（spec §3）。
+    // Default implementation: revision increments each call, like the engine's.
     let nextRevision = 1
     preview.mockImplementation(async () => makeManifest(nextRevision++))
     useDocStore.setState({ manifest: null })
@@ -62,18 +62,18 @@ describe("usePreviewPipeline", () => {
     vi.useRealTimers()
   })
 
-  it("首轮豁免防抖，一轮只发一次 preview_compile", async () => {
+  it("skips debounce on the first round and compiles once", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("hello"))
-    // 还没推进：重活不该同步落在调用栈上
+    // Not advanced yet: heavy work must not run synchronously.
     expect(preview).not.toHaveBeenCalled()
 
     await settle()
     expect(preview).toHaveBeenCalledExactlyOnceWith("hello", testRule)
   })
 
-  it("manifest 写进 store", async () => {
+  it("writes the manifest into the store", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("doc"))
@@ -83,16 +83,16 @@ describe("usePreviewPipeline", () => {
     expect(result.current.manifest?.pageHashes).toEqual(["h1"])
   })
 
-  it("非首轮是纯 trailing：窗口未满时一帧过去也不执行", async () => {
+  it("is pure trailing after the first round: a frame alone does not run it", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
-    // 消耗掉首轮豁免
+    // Consume the first-round exemption
     act(() => result.current.schedule("init"))
     await settle()
     preview.mockClear()
 
     act(() => result.current.schedule("typing"))
-    // 只推进一帧的量。leading 实现会在这里就跑完，纯 trailing 必须继续等窗口。
+    // Advance one frame only; a leading implementation would fire, pure trailing waits.
     await settle(20)
     expect(preview).not.toHaveBeenCalled()
 
@@ -100,10 +100,10 @@ describe("usePreviewPipeline", () => {
     expect(preview).toHaveBeenCalledExactlyOnceWith("typing", testRule)
   })
 
-  it("窗口内的多次输入合并为一轮，取最后一次载荷", async () => {
+  it("coalesces several inputs in a window into one round with the last payload", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
-    // 消耗掉首轮豁免
+    // Consume the first-round exemption
     act(() => result.current.schedule("init"))
     await settle()
     preview.mockClear()
@@ -119,7 +119,7 @@ describe("usePreviewPipeline", () => {
     expect(preview).toHaveBeenCalledExactlyOnceWith("abc", testRule)
   })
 
-  it("连打 N 次只发一轮 preview_compile", async () => {
+  it("sends one preview_compile for N rapid inputs", async () => {
     const { result } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("init"))
@@ -135,7 +135,7 @@ describe("usePreviewPipeline", () => {
     expect(preview).toHaveBeenCalledWith("v49", testRule)
   })
 
-  it("规则未加载时跳过编译", async () => {
+  it("skips compiling when no rule is loaded", async () => {
     useRuleStore.setState({ currentRule: null })
     const { result } = renderHook(() => usePreviewPipeline())
 
@@ -145,7 +145,7 @@ describe("usePreviewPipeline", () => {
     expect(preview).not.toHaveBeenCalled()
   })
 
-  it("IPC 失败时不写 store，且不影响后续轮次", async () => {
+  it("writes nothing on IPC failure and recovers on the next round", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
     preview.mockRejectedValueOnce(new Error("boom"))
 
@@ -157,7 +157,7 @@ describe("usePreviewPipeline", () => {
     expect(useDocStore.getState().manifest).toBeNull()
     expect(consoleError).toHaveBeenCalled()
 
-    // 下一轮仍能正常跑完
+    // The next round still completes normally
     act(() => result.current.schedule("good"))
     await settle()
     expect(useDocStore.getState().manifest?.revision).toBe(1)
@@ -165,11 +165,11 @@ describe("usePreviewPipeline", () => {
     consoleError.mockRestore()
   })
 
-  it("store 拒绝过期 revision（spec §3：乱序 IPC 响应整份丢弃）", () => {
+  it("drops stale revisions out of order", () => {
     useDocStore.getState().updateManifest(makeManifest(2))
     expect(useDocStore.getState().manifest?.revision).toBe(2)
 
-    // 过期响应（revision 不增）不得覆盖新结果
+    // A stale response (non-increasing revision) must not overwrite a newer result
     useDocStore.getState().updateManifest(makeManifest(1))
     expect(useDocStore.getState().manifest?.revision).toBe(2)
 
@@ -178,11 +178,7 @@ describe("usePreviewPipeline", () => {
   })
 
   /**
-   * 注入一轮的实测耗时。
-   *
-   * 不在 engine.preview 里推进假时钟：那是在 rAF 回调内部再触发一次时钟推进，
-   * 属于重入，行为不可靠。直接控制 performance.now 的返回值，把「耗时」与
-   * 「计时器机制」解耦。
+   * Inject a round's measured duration by controlling performance.now directly.
    */
   function withRoundDuration(ms: number) {
     let nowValue = 0
@@ -195,18 +191,18 @@ describe("usePreviewPipeline", () => {
     return () => spy.mockRestore()
   }
 
-  it("窗口随实测耗时放宽（采样在 await 之后）", async () => {
+  it("widens the window for slower rounds (sampled after the await)", async () => {
     const restore = withRoundDuration(200)
     const { result } = renderHook(() => usePreviewPipeline())
 
-    // 首轮（豁免防抖）产出一个 200ms 的样本：EMA 截在 200，窗口 200*1.5 → 撞上限 300
+    // First round yields a 200ms sample: EMA 200, 200*1.5 clamps to the 300ms cap
     act(() => result.current.schedule("init"))
     await settle()
     expect(result.current.getWindowMs()).toBe(300)
     preview.mockClear()
 
     act(() => result.current.schedule("next"))
-    // 固定 120ms 窗口在这里就跑完了；自适应到 300ms 之后不该跑
+    // A fixed 120ms window would fire here; at 300ms it must not.
     await settle(150)
     expect(preview).not.toHaveBeenCalled()
 
@@ -216,7 +212,7 @@ describe("usePreviewPipeline", () => {
     restore()
   })
 
-  it("窗口随实测耗时收紧", async () => {
+  it("tightens the window for faster rounds", async () => {
     const restore = withRoundDuration(0)
     const { result } = renderHook(() => usePreviewPipeline())
 
@@ -226,15 +222,15 @@ describe("usePreviewPipeline", () => {
     preview.mockClear()
 
     act(() => result.current.schedule("next"))
-    // 下限 10ms 已经小于 rAF 的帧粒度，没法在窗口内断言「还没跑」。
-    // 推进 40ms（含一帧余量）断言跑完，足以排除 120ms 默认值。
+    // The 10ms floor is below the rAF frame granularity, so assert completion instead:
+    // advance 40ms, enough to rule out the 120ms default.
     await settle(40)
     expect(preview).toHaveBeenCalledExactlyOnceWith("next", testRule)
 
     restore()
   })
 
-  it("卸载后待处理的一轮被丢弃", async () => {
+  it("drops a pending round after unmount", async () => {
     const { result, unmount } = renderHook(() => usePreviewPipeline())
 
     act(() => result.current.schedule("init"))

@@ -11,9 +11,7 @@ interface SectionHeaderProps {
 }
 
 /**
- * Title row of the detail pane. A custom content level additionally gets a
- * rename field and a remove button, since those actions apply to the level as a
- * whole rather than to any single field.
+ * Title row of the detail pane, with rename and remove controls for custom levels.
  */
 export function SectionHeader({
   section,

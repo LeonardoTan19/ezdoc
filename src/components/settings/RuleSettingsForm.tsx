@@ -13,13 +13,7 @@ interface RuleSettingsFormProps {
   baseline: Record<string, unknown> | null
 }
 
-/**
- * Renders one section of the rule editor.
- *
- * The whole schema is descriptor-driven, so a section is just the subset of
- * descriptors the nav selected; value access goes through a dot-path context so
- * nested fields stay decoupled from the model shape.
- */
+/** Renders one nav-selected section of the rule editor from its descriptors. */
 export function RuleSettingsForm({
   section,
   model,

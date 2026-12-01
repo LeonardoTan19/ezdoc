@@ -47,8 +47,7 @@ export function PageSizeField({ path }: PageSizeFieldProps) {
       value={matchedName ?? CUSTOM_VALUE}
       onValueChange={(next) => {
         if (next === CUSTOM_VALUE) {
-          // 「自定义」是显示态：当前 dimensions 命中不了具名尺寸时展示它，
-          // 选中无需写入（否则会把自定义尺寸清成非法值）。
+          // "Custom" is display-only: selecting it must not overwrite the current dimensions.
           return
         }
         setValue(path, resolveNamedPageSize(next))

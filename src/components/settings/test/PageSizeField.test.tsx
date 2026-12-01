@@ -2,13 +2,12 @@ import { describe, it, expect, vi } from "vitest"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { PAGE_SIZE_NAMES, PAGE_SIZE_DIMENSIONS } from "../page-size-options"
 
-// jsdom 不实现 scrollIntoView,而 radix Select 在打开下拉时会调用它——不补上会抛
-// `candidate?.scrollIntoView is not a function`。
+// jsdom lacks scrollIntoView, which Radix Select calls when opening a dropdown.
 if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
 
-// `@/locales` 在模块求值时就读 localStorage,所以 shim 必须先于它的 import。
+// `@/locales` reads localStorage at module evaluation, so the shim must precede its import.
 if (typeof globalThis.localStorage === "undefined") {
   const backing = new Map<string, string>()
   Object.defineProperty(globalThis, "localStorage", {
@@ -59,7 +58,7 @@ describe("PageSizeField", () => {
   })
 
   it("shows custom for dimensions that match no named size", () => {
-    // 自定义尺寸（如 120mm × 180mm）不该被首屏静默改写,显式「自定义」。
+    // Custom dimensions (e.g. 120mm × 180mm) must show as custom, not be silently rewritten.
     const { trigger } = renderField({ width: "120mm", height: "180mm" })
     expect(trigger.textContent).toBe(i18n.t("pageSize.custom"))
   })
@@ -95,17 +94,16 @@ describe("PageSizeField", () => {
 
 describe("PAGE_SIZE_NAMES", () => {
   it("is the single source for the dropdown options", () => {
-    // 名字集合只从这里来,补表时不会漏掉 UI。
+    // The name list comes only from here, so the UI cannot miss an entry.
     expect(PAGE_SIZE_NAMES).toContain("A3")
     expect(PAGE_SIZE_NAMES).toContain("Legal")
     expect(PAGE_SIZE_NAMES).toContain("JIS-B5")
-    // A6 不是 CSS 关键字,刻意不在其中。
+    // A6 is not a CSS keyword, so it is deliberately absent.
     expect(PAGE_SIZE_NAMES).not.toContain("A6")
   })
 
   it("resolves every named size to engine-consistent mm values", () => {
-    // 宽高必须与引擎 formatMmCssLength 输出一致,否则「下拉选 A4」和「手填
-    // 210mm 297mm」会落到不同的 dimensions 值。
+    // Width/height must match the engine's output so dropdown and typed values coincide.
     const expected: Record<string, [string, string]> = {
       A5: ["148mm", "210mm"],
       A4: ["210mm", "297mm"],

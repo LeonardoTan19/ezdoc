@@ -21,7 +21,7 @@ interface FormatActionOption {
   labelKey: string
 }
 
-/** 列表按钮：仍在工具栏直接显示。 */
+/** List buttons still shown directly in the toolbar. */
 const listActions: FormatActionOption[] = [
   {
     action: "ul",
@@ -52,7 +52,7 @@ export function FormatButtons({ editorRef }: FormatButtonsProps) {
         <HugeiconsIcon icon={TextBoldIcon} />
       </Button>
 
-      {/* 内容层级（正文/标题/自定义等级）独立成组件 */}
+      {/* Content levels (body/headings/custom) live in their own component */}
       <ContentLevelMenu editorRef={editorRef} />
 
       {listActions.map(({ action, icon, titleKey, labelKey }) => (

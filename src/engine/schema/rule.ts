@@ -1,19 +1,20 @@
 /**
- * `RuleConfig` 的 TS 镜像。
+ * TS mirror of `RuleConfig`.
  *
- * 手写而非生成：这些类型只在编辑期标注用，运行时不做校验（结构/值级校验只有
- * Rust 一份，经 `engine.validateRule` / `engine.parseRuleYaml`）。改
- * `src-tauri/crates/ezdoc-rules/src/rule.rs` 就要同步这里——与
- * `host/engine-client.ts` 里 `Request` 的镜像同一个约定。
+ * Hand-written rather than generated: these types are compile-time annotations
+ * only, with no runtime validation (structure and value checks live in Rust via
+ * `engine.validateRule` / `engine.parseRuleYaml`). Keep in sync with
+ * `src-tauri/crates/ezdoc-rules/src/rule.rs`, the same convention as the
+ * `Request` mirror in `host/engine-client.ts`.
  */
 
-/** CSS 长度：`0` 或带单位的字符串（`16pt`、`2em`）。 */
+/** CSS length: `0` or a unit-bearing string (`16pt`, `2em`). */
 export type CssLength = string | 0
 
-/** 段间距：空串（无间距）、`0`、CSS 长度，或 `2lines` 这类行数。 */
+/** Paragraph spacing: empty string (none), `0`, a CSS length, or a line count like `2lines`. */
 export type CssParagraphSpacing = string | 0
 
-/** 行高：无单位数字字符串或 CSS 长度。 */
+/** Line height: a unitless numeric string or a CSS length. */
 export type CssLineHeight = string
 
 export type CssColor = string
@@ -50,8 +51,8 @@ export interface TextStyleConfig {
   weight: FontWeight
   colors: TextStyleColors
   /**
-   * 标题编号模板，如 `{zhHansIndex}、`。规则里显式写 `null` 表示「该级不编号」，
-   * 与省略字段（未设置，沿用上级）不同。
+   * Heading numbering template, e.g. `{zhHansIndex}、`. An explicit `null` means
+   * this level is unnumbered, unlike an omitted field, which inherits its parent.
    */
   index?: string | null
 }
@@ -66,7 +67,7 @@ export interface ParagraphConfig {
   align: TextAlign
   indent: CssLength
   spacing: ParagraphSpacingConfig
-  /** 每行字数（CJK 字格）。设置后按版心宽度算字距；省略则自然换行。 */
+  /** Characters per line (CJK grid); when set, spacing follows the text-block width. */
   charsPerLine?: number | null
 }
 
@@ -76,7 +77,7 @@ export interface ContentItemConfig {
   paragraph: ParagraphConfig
 }
 
-/** `body` + `h1`–`h4` 必需；其余标题层级（`h5`、自定义键）走索引签名。 */
+/** `body` + `h1`–`h4` required; other levels (`h5`, custom keys) use the index signature. */
 export interface ContentConfig {
   body: ContentItemConfig
   h1: ContentItemConfig
@@ -115,7 +116,7 @@ export interface PaginationStyleConfig {
   colors: PaginationStyleColors
 }
 
-/** 垂直与水平位置形状相同、取值域不同（见对应锚点类型）。 */
+/** Vertical and horizontal positions share a shape but differ in allowed values. */
 export interface PaginationAnchorConfig {
   anchor: string
   offset: CssLength
@@ -142,13 +143,13 @@ export interface ParserConfig {
   headingNumbering: boolean
   disabledSyntax: string[]
   localStyleAliases: Record<string, string>
-  /** 存在时覆盖同级 `content.hN.style.index`。 */
+  /** When present, overrides `content.hN.style.index` at the same level. */
   headingStyles?: Record<string, string>
 }
 
 export interface EditorSettings {
   fontSize: number
-  /** 编辑器正文字体栈；省略时沿用用户已存的设置。 */
+  /** Editor body font stack; when omitted, the user's saved setting is kept. */
   fontFamily?: string
   lineNumbers: boolean
   wordWrap: boolean

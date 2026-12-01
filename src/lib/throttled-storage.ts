@@ -1,41 +1,37 @@
 import type { StateStorage } from "zustand/middleware"
 
 /**
- * 写盘节流：把高频 setItem 合并成「最多每 intervalMs 一次」，并把实际写入
- * 排到空闲时段执行。
+ * Write throttling for persistence: many `setItem` calls collapse into at most
+ * one write per `intervalMs`, and the write itself is deferred to idle time.
  *
- * 为什么需要：zustand persist 在每次 set 之后同步 JSON.stringify + setItem。
- * 文档 store 每按一个键就 set，于是「全文序列化 + localStorage 写入」落在按键
- * 的关键路径上 —— localStorage 是同步 API，直接阻塞主线程。
+ * zustand persist serializes and writes synchronously after every set, and the
+ * document store sets on every keystroke, so each key would block the main
+ * thread on localStorage. Throttling (not debouncing) bounds the unwritten
+ * window: continuous typing still persists each interval, so a crash loses only
+ * bounded work.
  *
- * 为什么是节流而不是防抖：防抖在持续输入时一次都不写盘，未落盘窗口没有上限。
- * 节流保证最多 intervalMs 就落一次盘，崩溃时的损失是有界的。
- *
- * 为什么写入还要再排进 idle：窗口到点的那一刻可能正好压在某次按键上，把
- * setItem 推到空闲时段（带 timeout 兜底）就不占那一帧。
- *
- * 计时器与空闲调度可注入，便于确定性测试。
+ * Timers and idle scheduling are injectable for deterministic tests.
  */
 export interface ThrottledStorageOptions {
-  /** 最小写盘间隔毫秒数。窗口内的多次写入合并为一次。 */
+  /** Minimum interval between writes in milliseconds; writes within it are merged. */
   intervalMs?: number
   setTimer?: (fn: () => void, ms: number) => number
   clearTimer?: (handle: number) => void
-  /** 把写盘排到空闲时段。 */
+  /** Defer a write to idle time. */
   scheduleWrite?: (fn: () => void) => number
   cancelWrite?: (handle: number) => void
   now?: () => number
 }
 
 export interface ThrottledStorage extends StateStorage {
-  /** 立即同步写出待处理项。页面隐藏、卸载时用。 */
+  /** Write pending items synchronously, for page hide and unmount. */
   flush: () => void
-  /** 丢弃待处理项并清理计时器。不写盘。 */
+  /** Drop pending items and clear timers without writing. */
   dispose: () => void
 }
 
 const DEFAULT_INTERVAL_MS = 800
-/** idle 迟迟不来时的兜底延迟（持续输入会一直抢占主线程）。 */
+/** Fallback delay when idle never arrives because typing keeps the thread busy. */
 const IDLE_TIMEOUT_MS = 200
 
 function defaultScheduleWrite(fn: () => void): number {
@@ -66,11 +62,11 @@ export function createThrottledStorage(
     now = () => Date.now(),
   } = options
 
-  /** 待写入的最新值，按 key 覆盖 —— 同一 key 的旧值没有写出的意义。 */
+  /** Latest pending value per key; an older value for the same key is never worth writing. */
   const pending = new Map<string, string>()
   let timer: number | null = null
   let writeHandle: number | null = null
-  /** null 表示还没写过。不用 0：那等于宣称「时刻 0 写过一次」，把行为绑在时钟纪元上。 */
+  /** null means no write yet; 0 would tie behavior to the clock's epoch. */
   let lastWriteAt: number | null = null
 
   const clearHandles = () => {
@@ -84,7 +80,7 @@ export function createThrottledStorage(
     }
   }
 
-  /** 同步写出并清空待处理项。 */
+  /** Write synchronously and clear pending items. */
   const writeNow = () => {
     clearHandles()
     if (pending.size === 0) return
@@ -98,7 +94,7 @@ export function createThrottledStorage(
 
   const arm = () => {
     if (timer !== null || writeHandle !== null) return
-    // 首次写入不等窗口：直接排进空闲时段。
+    // The first write skips the window and goes straight to idle.
     const wait =
       lastWriteAt === null ? 0 : Math.max(0, intervalMs - (now() - lastWriteAt))
     if (wait === 0) {
@@ -119,7 +115,7 @@ export function createThrottledStorage(
 
   return {
     getItem(key) {
-      // 待写入的值才是最新状态，回落到 backing 会读到上一轮的旧值。
+      // The pending value is the latest state; falling back to backing reads a stale one.
       const buffered = pending.get(key)
       if (buffered !== undefined) return buffered
       return backing.getItem(key)
@@ -131,7 +127,7 @@ export function createThrottledStorage(
     },
 
     removeItem(key) {
-      // 删除是低频操作，直接同步走，免得和待写入项打架。
+      // Removal is rare, so do it synchronously instead of racing pending writes.
       pending.delete(key)
       if (pending.size === 0) clearHandles()
       return backing.removeItem(key)
@@ -147,10 +143,11 @@ export function createThrottledStorage(
 }
 
 /**
- * 页面隐藏或卸载时把待写入项落盘。
+ * Flush pending writes when the page is hidden or unloaded.
  *
- * visibilitychange 是移动端与「直接关窗」唯一可靠的时机（pagehide/beforeunload
- * 在部分平台不触发）；两个都挂上，flush 本身是幂等的。
+ * visibilitychange is the only reliable hook on mobile and on a direct window
+ * close (pagehide/beforeunload do not fire everywhere); both are attached and
+ * flush is idempotent.
  */
 export function attachFlushOnPageHide(storage: ThrottledStorage): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") {

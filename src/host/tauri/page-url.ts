@@ -1,16 +1,17 @@
 import { convertFileSrc } from "@tauri-apps/api/core"
 
 /**
- * 生成 ezdoc-page:// 预览页 SVG 的 <img src>（spec §3/§4）。
+ * Builds the <img src> for an ezdoc-page:// preview SVG page.
  *
- * 必须经由官方 `convertFileSrc` 生成 —— Windows/Android 上 WebView2 不能注册
- * 真正的自定义 scheme，Tauri 把协议重写成 `http://<scheme>.localhost/<path>`；
- * macOS/Linux（WebKit）则是 `ezdoc-page://localhost/<path>`。手拼
- * `ezdoc-page://<page>`（页号在 host）只在 WebKit 成立，Windows 预览会白屏。
+ * Generate it through the official `convertFileSrc`: Windows/Android WebView2
+ * cannot register a real custom scheme, so Tauri rewrites the protocol to
+ * `http://<scheme>.localhost/<path>`, while macOS/Linux (WebKit) gets
+ * `ezdoc-page://localhost/<path>`. Hand-building `ezdoc-page://<page>` only works
+ * on WebKit and renders a blank preview on Windows.
  *
- * 页号放 path，host 固定 localhost：两边（host 非数字 → path 回退）都能被
- * protocol.rs 解析。`?v=<hash>` 是 webview 缓存键：改动只在末页时前 N−1 页
- * URL 不变，零字节重取。
+ * The page number goes in the path with a fixed localhost host so both forms
+ * (host non-numeric → path fallback) parse in protocol.rs. `?v=<hash>` is the
+ * webview cache key, so trailing changes leave the first N−1 URLs untouched.
  */
 export function pageUrl(page: number, hash: string): string {
   const base = convertFileSrc(`${page}`, "ezdoc-page")

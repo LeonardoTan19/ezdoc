@@ -5,7 +5,7 @@ import type { Platform, SaveTarget } from "../types"
 export const tauriPlatform: Platform = {
   async pickSaveTarget({ suggestedName, filters }) {
     const path = await save({ defaultPath: suggestedName, filters })
-    // 路径即句柄，由 ./engine 的 pathFromTarget 解开。
+    // The path is the handle; unwrapped by pathFromTarget in ./engine.
     return path ? (path as unknown as SaveTarget) : null
   },
 

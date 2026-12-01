@@ -3,8 +3,8 @@ import { useDocStore } from "@/stores/doc-store"
 
 export function useFileSystem() {
   const setContent = useDocStore((s) => s.setContent)
-  // content 按需读，不订阅：它随按键变化，订阅会让宿主（Toolbar）每按一个键
-  // 就重渲染一次，而导出只在点击那一刻需要它的当前值。
+  // Read content on demand, not by subscription: it changes on every keystroke, and
+  // subscribing would re-render the Toolbar each time.
 
   const importFile = useCallback(
     async (file: File): Promise<string> => {

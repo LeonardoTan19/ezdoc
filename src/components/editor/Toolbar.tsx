@@ -16,7 +16,7 @@ import type { CodeMirrorHandle } from "./CodeMirrorReact"
 import { FormatButtons } from "./toolbar/FormatButtons"
 import { LineWrapToggle } from "./toolbar/LineWrapToggle"
 
-// 设置是次级功能（对话框），懒加载成独立 chunk，不进首屏主包。
+// Settings are secondary, so the dialog loads as its own chunk, off the main bundle.
 const SettingsOverlay = lazy(
   () => import("@/components/settings/SettingsOverlay")
 )

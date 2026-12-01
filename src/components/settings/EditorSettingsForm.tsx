@@ -30,10 +30,6 @@ interface EditorSettingsFormProps {
 
 /**
  * Parse a number input, returning null for an empty or partial value.
- *
- * `Number("")` is 0, so passing the raw value straight through would persist a
- * zero font size or zoom the moment the field is cleared mid-edit. Callers skip
- * the update on null and leave the previous value in place.
  */
 function parseNumber(raw: string): number | null {
   if (raw.trim() === "") return null
@@ -58,8 +54,7 @@ export function EditorSettingsForm({
       previewSettings: { ...draft.previewSettings, ...patch },
     })
 
-  // An empty stack resolves to "default" rather than "custom": it is the
-  // fresh-install value, and there is nothing custom about it.
+  // An empty stack means "default", not "custom".
   const fontFamily = draft.editorSettings.fontFamily
   const matchedFont = matchPreset(EDITOR_FONT_PRESETS, fontFamily)
   const fontSelectValue =

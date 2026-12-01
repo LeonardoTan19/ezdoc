@@ -1,9 +1,10 @@
 /**
- * 引擎协议的数据类型（Rust 侧 `ezdoc-api` / `ezdoc-typeset`）。
+ * Data types for the engine protocol (Rust `ezdoc-api` / `ezdoc-typeset`).
  *
- * `preview` 只回 manifest；页图字节由宿主另行提供（Tauri 走 `ezdoc-page://`
- * 协议），按 URL 缓存 → 改动只在末页时前 N−1 页零字节重取。
- * 字段命名与 Rust 侧 `PageManifest` 的 camelCase 序列化对齐。
+ * `preview` returns only a manifest; the host serves page bytes separately
+ * (`ezdoc-page://` on Tauri), so a change touching only the last page refetches
+ * no bytes for the rest. Field names match the camelCase serialization of the
+ * Rust `PageManifest`.
  */
 
 export type TypstDiagnostic = {
@@ -23,9 +24,9 @@ export type PageManifest = {
 }
 
 /**
- * 引擎调用失败的统一错误结构（Rust 侧 `ezdoc-api::ApiError`），所有宿主一致。
- * `code` 做 i18n 映射；编译/规则失败额外带 `diagnostics`（message + 源码字节
- * span），可直接用于编辑器内定位错误处。
+ * Unified shape for engine call failures (Rust `ezdoc-api::ApiError`), the same
+ * across hosts. `code` drives i18n; compile and rule failures also carry
+ * `diagnostics` whose source spans let the editor jump to the error.
  */
 export type ApiError = {
   code: string
@@ -34,9 +35,9 @@ export type ApiError = {
 }
 
 /**
- * 规则值级校验结果（Rust 侧 `ezdoc-rules::validate_rule`）。
- * 错误码 i18n-free，文案由前端按 `code` 翻译；`message` 字段保留为空串，
- * 只为维持传输形状。
+ * Rule value validation result (Rust `ezdoc-rules::validate_rule`). `code` is
+ * i18n-free and translated by the UI; `message` stays an empty string only to
+ * keep the wire shape stable.
  */
 export type RuleValidationIssue = {
   level: "error" | "warning"
@@ -48,7 +49,7 @@ export type RuleValidationIssue = {
 
 export type RuleValidationResult = {
   valid: boolean
-  /** `path: CODE` 形态，可直接拼接展示。 */
+  /** `path: CODE` form, ready to display as-is. */
   errors: string[]
   issues: RuleValidationIssue[]
 }

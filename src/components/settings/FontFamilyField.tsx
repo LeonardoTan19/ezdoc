@@ -18,11 +18,7 @@ interface FontFamilyFieldProps {
 }
 
 /**
- * A font-stack field: preset dropdown above the raw text input.
- *
- * Picking a preset overwrites the field with its full fallback chain. The input
- * stays editable for stacks the presets do not cover, in which case the select
- * shows "custom".
+ * Font-stack field with a preset dropdown above a free-text input for custom stacks.
  */
 export function FontFamilyField({ path, presets }: FontFamilyFieldProps) {
   const { t } = useTranslation()

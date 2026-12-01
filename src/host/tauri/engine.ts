@@ -8,14 +8,15 @@ interface ExportPdfResponse {
   bytesWritten: number
 }
 
-/** Tauri 下的 SaveTarget 就是 dialog 返回的文件路径（见 ./platform）。 */
+/** On Tauri, SaveTarget is just the file path returned by the dialog (see ./platform). */
 export function pathFromTarget(target: SaveTarget): string {
   return target as unknown as string
 }
 
 /**
- * Tauri 传输：引擎请求全部经 `engine` 一个命令分发（Rust `commands::engine`）；
- * 页图走 `ezdoc-page://` 协议；PDF 由 Rust 直接写到用户选的路径。
+ * Tauri transport: engine requests all dispatch through the single `engine`
+ * command (Rust `commands::engine`); page images use the `ezdoc-page://`
+ * protocol; PDFs are written by Rust straight to the chosen path.
  */
 export const tauriEngine = createEngineClient({
   call: (request) =>

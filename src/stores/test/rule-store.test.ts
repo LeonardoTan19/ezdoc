@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { fixtureRule } from "@/engine/schema/test/fixture-rule"
 
-// 内置规则来自引擎（异步）；测试里用 parity fixture 充当唯一一条内置规则。
+// Builtins come from the engine (async); the parity fixture stands in for the only one.
 vi.mock("@/host", async () => {
   const { fixtureRule } = await import("@/engine/schema/test/fixture-rule")
   return {
     engine: {
       builtinRules: async () => [{ id: "fixture", rule: fixtureRule() }],
       schema: async () => [],
-      // 校验在 Rust 侧；store 只用它判断持久化的规则还能不能用。
+      // Validation lives in Rust; the store only uses it to gate persisted rules.
       validateRule: async () => ({ valid: true, errors: [] }),
     },
   }
@@ -96,7 +96,7 @@ describe("rule-store initializeRule", () => {
 
   it("classifies a builtin regardless of key order", async () => {
     await useRuleStore.getState().initializeRule()
-    // 引擎与表单/持久化副本的字段顺序可能不同，只按值判断来源。
+    // The engine and the persisted copy may order keys differently; compare by value.
     const reordered = Object.fromEntries(
       Object.entries(getBuiltinRules()[0]!).reverse()
     ) as unknown as ReturnType<typeof fixtureRule>

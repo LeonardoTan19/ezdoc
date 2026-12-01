@@ -37,10 +37,7 @@ interface SettingsDraft {
 }
 
 /**
- * Snapshot the current rule + settings from the shared (persisted) stores once,
- * synchronously, for lazy state initialization. The rule store is initialized
- * by App on mount (builtins come from the engine asynchronously), so this only
- * reads it.
+ * Snapshot the current rule and settings from the persisted stores for lazy state init.
  */
 function bootstrapDraft(): SettingsDraft {
   const rule = useRuleStore.getState().currentRule
@@ -102,9 +99,7 @@ function bootstrapDraft(): SettingsDraft {
 }
 
 /**
- * The settings form itself. Mounted only while the overlay is open (Radix
- * unmounts `Dialog.Content` when closed), so every open starts from a fresh
- * snapshot of the stores without an extra sync effect.
+ * The settings form, remounted on each open so every session starts from a fresh store snapshot.
  */
 function SettingsPanel({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation()
@@ -117,7 +112,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // 字段树来自引擎（结构只有 Rust 一份）；内置规则初始化时就一起取回来了。
+  // The field tree comes from the engine, fetched alongside the builtin rules.
   const descriptors = useRuleStore((state) => state.ruleSchema)
 
   const setRuleModel = (rule: Record<string, unknown>) =>
@@ -204,9 +199,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   const handleExport = async () => {
     if (!draft.rule) return
-    // editor / preview / autoSave are now proper fields of the rule schema,
-    // so the YAML output is a complete, self-contained export. Serialization
-    // is the engine's: it rejects a structurally incomplete draft.
+    // The engine serializes the rule and rejects a structurally incomplete draft.
     let yaml: string
     try {
       yaml = await engine.ruleToYaml(draft.rule as unknown as RuleConfig)
@@ -309,8 +302,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     setSaving(true)
     setError("")
     try {
-      // Merge editor / preview / autoSave into the rule so the persisted
-      // YAML is a complete, self-contained export snapshot.
+      // Merge editor, preview and autoSave into the rule for a self-contained snapshot.
       const merged = {
         ...draft.rule,
         editor: { ...draft.editor.editorSettings },
@@ -320,8 +312,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           interval: draft.editor.autoSaveInterval,
         },
       }
-      // 结构与值级校验都交给引擎（唯一一份实现）。结构不完整时引擎直接
-      // 拒绝请求，所以也要接住 reject。
+      // The engine owns structural and value validation, so a rejected request must be caught too.
       let valid = false
       let errors: string[] = []
       try {
@@ -474,11 +465,7 @@ interface SettingsOverlayProps {
 }
 
 /**
- * Full-bleed settings layer over the main window.
- *
- * Built on the Dialog primitive directly rather than `ui/sheet` — the overlay
- * covers the whole window, so the sheet's side/width classes would all need
- * overriding. Radix still provides Esc-to-close, the focus trap and scroll lock.
+ * Full-bleed settings layer over the main window, built on the Dialog primitive for focus handling.
  */
 export function SettingsOverlay({ open, onOpenChange }: SettingsOverlayProps) {
   const { t } = useTranslation()

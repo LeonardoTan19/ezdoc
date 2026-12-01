@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import { createCoalescingScheduler } from "../coalescing-scheduler"
 
 /**
- * 确定性时钟：手工推进计时器与帧，避免依赖 jsdom 的真实 rAF。
+ * Deterministic clock: advance timers and frames by hand instead of relying on
+ * jsdom's real rAF.
  */
 function createTestClock() {
   const timers = new Map<number, { fn: () => void; at: number }>()
@@ -50,7 +51,7 @@ function createTestClock() {
   }
 }
 
-/** 装配调度器与其确定性时钟，返回执行记录便于断言。 */
+/** Wire a scheduler to the deterministic clock and return the run log for assertions. */
 function setup(immediateFirst?: boolean) {
   const clock = createTestClock()
   const runs: string[] = []
@@ -63,15 +64,15 @@ function setup(immediateFirst?: boolean) {
 }
 
 describe("createCoalescingScheduler", () => {
-  it("immediateFirst 决定首轮是否跳过防抖", () => {
-    // 默认 true：首轮只等一帧
+  it("immediateFirst controls whether the first round skips the debounce", () => {
+    // Default true: the first round waits only one frame
     const immediate = setup()
     immediate.scheduler.schedule("a")
     expect(immediate.runs).toEqual([])
     immediate.clock.flushFrames()
     expect(immediate.runs).toEqual(["a"])
 
-    // false：首轮也要先走完防抖窗口
+    // false: the first round also waits out the debounce window
     const debounced = setup(false)
     debounced.scheduler.schedule("a")
     debounced.clock.flushFrames()
@@ -81,10 +82,10 @@ describe("createCoalescingScheduler", () => {
     expect(debounced.runs).toEqual(["a"])
   })
 
-  it("缓冲窗口内的多次输入合并为一次执行，且取最后一次载荷", () => {
+  it("coalesces several inputs in the window into one run with the last payload", () => {
     const { clock, runs, scheduler } = setup()
 
-    // 消耗掉首轮豁免
+    // Use up the first-round exemption
     scheduler.schedule("init")
     clock.flushFrames()
     runs.length = 0
@@ -101,7 +102,7 @@ describe("createCoalescingScheduler", () => {
     expect(runs).toEqual(["abc"])
   })
 
-  it("窗口过后再次输入触发第二次执行", () => {
+  it("a new input after the window triggers a second run", () => {
     const { clock, runs, scheduler } = setup()
 
     scheduler.schedule("init")
@@ -116,10 +117,11 @@ describe("createCoalescingScheduler", () => {
     expect(runs).toEqual(["init", "a", "b"])
   })
 
-  it("帧回调醒来时若已被新一轮取代则丢弃", () => {
+  it("drops a frame callback superseded by a newer round", () => {
     const { clock, runs, scheduler } = setup()
 
-    // 首轮排入一帧但不 flush，随即再次调度：旧帧被取消，新一轮接管
+    // Queue a frame without flushing, then reschedule: the old frame is cancelled
+    // and the new round takes over
     scheduler.schedule("stale")
     scheduler.schedule("fresh")
     clock.advance(120)
@@ -128,7 +130,7 @@ describe("createCoalescingScheduler", () => {
     expect(runs).toEqual(["fresh"])
   })
 
-  it("delayMs 传函数时每轮重新求值", () => {
+  it("re-evaluates delayMs on every schedule when it is a function", () => {
     const clock = createTestClock()
     const runs: string[] = []
     let delay = 100
@@ -143,7 +145,7 @@ describe("createCoalescingScheduler", () => {
     clock.flushFrames()
     expect(runs).toEqual(["a"])
 
-    // 窗口放宽后，原先够用的 100ms 不再触发
+    // After the window widens, the previously sufficient 100ms no longer fires
     delay = 250
     scheduler.schedule("b")
     clock.advance(100)
@@ -155,7 +157,7 @@ describe("createCoalescingScheduler", () => {
     expect(runs).toEqual(["a", "b"])
   })
 
-  it("cancel 丢弃待处理的一轮", () => {
+  it("cancel drops the pending round", () => {
     const { clock, runs, scheduler } = setup()
 
     scheduler.schedule("init")

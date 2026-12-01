@@ -1,14 +1,7 @@
 import type { SchemaFieldDescriptor } from "@/engine/schema"
 
 /**
- * Navigation model for the settings overlay.
- *
- * `RuleConfig` is ~100 leaf fields; rendering them all at once means scrolling
- * to find anything. These helpers slice the descriptor tree into the sections
- * the left nav lists, so the detail pane only ever renders one section.
- *
- * Section ids double as the selected-nav key, and are stable across renders so
- * the selection survives edits.
+ * Settings overlay nav model: descriptor tree sliced into sections and search hits.
  */
 
 export const EDITOR_SECTION_ID = "editor"
@@ -47,10 +40,7 @@ export function lastSegment(path: string): string {
 }
 
 /**
- * Build the nav entries from the traversed rule schema plus the current model.
- *
- * The model is needed because `content` has a Zod catchall: custom levels exist
- * only as keys in the value, not in the schema.
+ * Build nav entries from the schema plus the model, whose `content` catchall holds custom levels.
  */
 export function buildNavEntries(
   descriptors: SchemaFieldDescriptor[],
@@ -89,8 +79,7 @@ export function buildNavEntries(
   }
 
   // ── Remaining top-level objects: page, pagination, parser ──
-  // editor / preview / autoSave are part of the rule schema but rendered
-  // in the standalone Editor section rather than as schema-driven nav entries.
+  // editor/preview/autoSave render in the standalone Editor section instead.
   const EDITOR_RELATED = new Set(["editor", "preview", "autoSave"])
   for (const d of descriptors) {
     if (
@@ -119,8 +108,7 @@ export function buildNavEntries(
 }
 
 /**
- * Sections for content levels that exist in the model but not the schema
- * (added through the catchall). Each is renamable and removable.
+ * Sections for catchall content levels that exist in the model but not the schema.
  */
 function customContentLevels(
   content: SchemaFieldDescriptor,
@@ -154,11 +142,7 @@ function customContentLevels(
 }
 
 /**
- * Re-root a catchall template descriptor onto a concrete path.
- *
- * The template is produced with an empty base path (it describes "any key"), so
- * every descendant path has to be rewritten before the form can read or write
- * values through it.
+ * Re-root a catchall template descriptor onto a concrete path, rewriting every descendant.
  */
 export function rebaseDescriptor(
   d: SchemaFieldDescriptor,
@@ -189,10 +173,7 @@ export interface SearchHit {
 export type LabelResolver = (path: string) => string
 
 /**
- * Flatten every leaf field of every section into a searchable list.
- *
- * Only leaves are indexed: searching "字号" should land on the field, not on the
- * `style` group that contains it.
+ * Flatten every section's leaf fields into a searchable list.
  */
 export function buildSearchIndex(
   entries: SettingsNavEntry[],
@@ -231,8 +212,7 @@ function collectLeaves(
 }
 
 /**
- * Filter the index by a query, matching the field label, the section label, or
- * the raw path (so `style.size` works as well as 字号).
+ * Filter the index by query against the field label, section label and raw path.
  */
 export function searchFields(index: SearchHit[], query: string): SearchHit[] {
   const q = query.trim().toLowerCase()

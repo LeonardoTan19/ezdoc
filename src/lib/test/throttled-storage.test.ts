@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { StateStorage } from "zustand/middleware"
 import { createThrottledStorage } from "../throttled-storage"
 
-/** 手工推进的时钟 + 空闲队列，避免依赖真实计时器与 requestIdleCallback。 */
+/** Hand-advanced clock and idle queue, avoiding real timers and requestIdleCallback. */
 function createTestClock() {
   const timers = new Map<number, { fn: () => void; at: number }>()
   const idles = new Map<number, () => void>()
@@ -46,7 +46,7 @@ function createTestClock() {
   }
 }
 
-/** 记录每一次落到后端的写入，便于断言写盘次数。 */
+/** Record every write that reaches the backing store so write counts can be asserted. */
 function createBackingSpy() {
   const store = new Map<string, string>()
   const writes: Array<[string, string]> = []
@@ -76,7 +76,7 @@ function setup(intervalMs = 800) {
 }
 
 describe("createThrottledStorage", () => {
-  it("窗口内的多次写入合并为一次，只落最后的值", () => {
+  it("merges writes in the window into one, keeping only the last value", () => {
     const { clock, storage, writes } = setup()
 
     storage.setItem("k", "v1")
@@ -84,26 +84,26 @@ describe("createThrottledStorage", () => {
     storage.setItem("k", "v3")
     expect(writes).toEqual([])
 
-    // 首轮 lastWriteAt=0，elapsed 已达 interval，直接排进 idle
+    // On the first round there is no prior write, so it goes straight to idle
     clock.flushIdle()
     expect(writes).toEqual([["k", "v3"]])
   })
 
-  it("写入不在调用栈上同步发生", () => {
+  it("does not write synchronously on the call stack", () => {
     const { storage, writes } = setup()
     storage.setItem("k", "v")
-    // 没有推进任何队列，后端应当还没被碰过
+    // No queue has advanced, so the backing store must be untouched
     expect(writes).toEqual([])
   })
 
-  it("距上次写盘不足 interval 时先等窗口，够了才写", () => {
+  it("waits out the remaining interval after the last write before writing", () => {
     const { clock, storage, writes } = setup()
 
     storage.setItem("k", "first")
     clock.flushIdle()
     expect(writes).toHaveLength(1)
 
-    // 紧接着再写：必须等满 interval
+    // Writing again right away must wait out the interval
     clock.advance(100)
     storage.setItem("k", "second")
     clock.flushIdle()
@@ -117,18 +117,18 @@ describe("createThrottledStorage", () => {
     ])
   })
 
-  it("getItem 读到待写入的值而非后端旧值", () => {
+  it("getItem reads the pending value instead of the stale backing one", () => {
     const { clock, storage } = setup()
 
     storage.setItem("k", "old")
     clock.flushIdle()
     storage.setItem("k", "new")
 
-    // 后端此刻仍是 old，但对外必须表现为 new
+    // The backing store still holds old, but the storage must report new
     expect(storage.getItem("k")).toBe("new")
   })
 
-  it("getItem 无待写入项时回落到后端", () => {
+  it("getItem falls back to the backing store when nothing is pending", () => {
     const { clock, storage } = setup()
     storage.setItem("k", "v")
     clock.flushIdle()
@@ -136,7 +136,7 @@ describe("createThrottledStorage", () => {
     expect(storage.getItem("missing")).toBeNull()
   })
 
-  it("flush 同步写出待处理项", () => {
+  it("flush writes pending items synchronously", () => {
     const { storage, writes } = setup()
 
     storage.setItem("k", "v")
@@ -144,7 +144,7 @@ describe("createThrottledStorage", () => {
     expect(writes).toEqual([["k", "v"]])
   })
 
-  it("flush 后无残留，重复 flush 不重复写", () => {
+  it("leaves nothing after flush, and a repeated flush writes nothing", () => {
     const { storage, writes } = setup()
 
     storage.setItem("k", "v")
@@ -153,7 +153,7 @@ describe("createThrottledStorage", () => {
     expect(writes).toHaveLength(1)
   })
 
-  it("多个 key 各自保留最新值", () => {
+  it("keeps the latest value per key", () => {
     const { clock, storage, writes } = setup()
 
     storage.setItem("a", "a1")
@@ -165,7 +165,7 @@ describe("createThrottledStorage", () => {
     expect(Object.fromEntries(writes)).toEqual({ a: "a2", b: "b1" })
   })
 
-  it("removeItem 同步生效并丢弃该 key 的待写入项", () => {
+  it("removeItem applies synchronously and drops that key's pending write", () => {
     const { clock, storage, writes, removals } = setup()
 
     storage.setItem("k", "v")
@@ -177,7 +177,7 @@ describe("createThrottledStorage", () => {
     expect(storage.getItem("k")).toBeNull()
   })
 
-  it("dispose 丢弃待写入项且不落盘", () => {
+  it("dispose drops pending items without writing", () => {
     const { clock, storage, writes } = setup()
 
     storage.setItem("k", "v")
@@ -189,10 +189,10 @@ describe("createThrottledStorage", () => {
     expect(clock.pendingIdle).toBe(0)
   })
 
-  it("连续 N 次写入只产生一次落盘", () => {
+  it("N consecutive writes produce a single disk write", () => {
     const { clock, storage, writes } = setup()
 
-    // 模拟连打：100 次按键落在同一个窗口内
+    // Simulate fast typing: 100 keystrokes in one window
     for (let i = 0; i < 100; i += 1) storage.setItem("doc", `v${i}`)
     clock.flushIdle()
 

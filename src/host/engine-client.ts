@@ -8,8 +8,9 @@ import type {
 } from "./types"
 
 /**
- * 引擎协议（Rust 侧 `ezdoc-api::Request`）的 TS 镜像：method → params / result。
- * 线上格式 `{ method, params }`，无参方法省略 params。改这里要同步 Rust 枚举。
+ * TS mirror of the engine protocol (`ezdoc-api::Request`): method → params / result.
+ * Wire format is `{ method, params }`, with `params` omitted for parameterless
+ * methods. Keep this in sync with the Rust enum.
  */
 export interface EngineMethods {
   builtinRules: { params: undefined; result: BuiltinRule[] }
@@ -32,8 +33,9 @@ export type EngineRequest = {
 }[EngineMethod]
 
 /**
- * 宿主各自提供的部分：怎么把请求送到引擎（IPC / Worker 消息），以及两样
- * 二进制相关、传输方式因宿主而异的能力。失败须 reject 成 `ApiError` 形状。
+ * Host-supplied piece: how requests reach the engine (IPC / Worker messages) plus
+ * the two binary capabilities whose transport differs per host. Failures must
+ * reject with an `ApiError` shape.
  */
 export interface EngineTransport {
   call(request: EngineRequest): Promise<unknown>
@@ -45,9 +47,9 @@ export interface EngineTransport {
   ): Promise<ExportResult>
 }
 
-/** 所有宿主共用的 EngineClient：协议映射只写这一份。 */
+/** EngineClient shared by all hosts; this is the only protocol mapping. */
 export function createEngineClient(transport: EngineTransport): EngineClient {
-  // 结果类型由协议保证（Rust 侧序列化），这里只做静态标注。
+  // Result types are guaranteed by the protocol (serialized in Rust); this is a static annotation.
   const call = <M extends EngineMethod>(
     request: EngineRequest & { method: M }
   ) => transport.call(request) as Promise<EngineMethods[M]["result"]>

@@ -32,7 +32,7 @@ function fetchBuiltinRules(): Promise<RuleConfig[]> {
   return builtinPromise
 }
 
-/** 字段树是静态结构，一个会话只取一次。 */
+/** The field tree is static; fetch it once per session. */
 let schemaPromise: Promise<SchemaFieldDescriptor[]> | null = null
 
 function fetchRuleSchema(): Promise<SchemaFieldDescriptor[]> {
@@ -43,10 +43,7 @@ function fetchRuleSchema(): Promise<SchemaFieldDescriptor[]> {
   return schemaPromise
 }
 
-/**
- * 持久化的规则没有 schema 把关：交给引擎做一次结构 + 值级校验（校验只有这一
- * 份实现）。结构不完整时引擎直接拒绝请求，同样算不可用。
- */
+/** Persisted rules skip schema checks, so validate them through the engine. */
 async function isUsableRule(rule: RuleConfig): Promise<boolean> {
   try {
     return (await engine.validateRule(rule)).valid
@@ -79,7 +76,7 @@ interface RuleState {
   currentRule: RuleConfig | null
   ruleOrigin: RuleOrigin | null
   availableRules: RuleConfig[]
-  /** 规则字段树（设置面板据此渲染）；初始化前为空数组。 */
+  /** Rule field tree for the settings panel; empty until initialized. */
   ruleSchema: SchemaFieldDescriptor[]
 
   loadRule: (rule: RuleConfig) => void

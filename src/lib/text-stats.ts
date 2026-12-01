@@ -1,18 +1,19 @@
 /**
- * 文档字数统计。
+ * Document word and character counts.
  *
- * 从 doc-store 的 selector 里搬出来：selector 会在每次 store 通知时执行，
- * 而一次按键会产生多次 set，等于每按一个键就全文扫好几遍。
+ * Lifted out of the doc-store selector, which ran on every store notification
+ * while a single keypress triggers several sets, rescanning the full text each
+ * time.
  *
- * 计数走单趟扫描而不是 match 建数组：原实现要为每个中文字符和每个单词各分配
- * 一个数组元素，长文档下纯属浪费。
+ * A single pass replaces the match-and-allocate reference approach, which
+ * allocated an array element per Chinese character and per word.
  */
 
 const IMAGE_RE = /!\[.*?\]\(.*?\)/g
 const LINK_RE = /\[(.*?)\]\(.*?\)/g
 const MARKUP_RE = /[#*_`~]/g
 
-/** 剥掉图片、把链接压成其文字、去掉行内标记符号。 */
+/** Strip images, reduce links to their text, and drop inline markup. */
 function toPlainText(markdown: string): string {
   return markdown
     .replace(IMAGE_RE, "")
@@ -34,10 +35,11 @@ function isAlnum(code: number): boolean {
 }
 
 /**
- * 中文按字计、西文按词计，两者相加。
+ * Chinese counts per character and Latin per word; the two are added.
  *
- * 中文字符对西文断词是**透明**的：`ab中cd` 算一个词，因为原实现先抽走中文
- * 再断词，两段字母会接在一起。
+ * Chinese characters are transparent to Latin word breaks: a Chinese character
+ * between two letters still joins them into one word, because the reference
+ * counts after stripping Chinese first.
  */
 export function countWords(markdown: string): number {
   if (!markdown) return 0
@@ -51,7 +53,7 @@ export function countWords(markdown: string): number {
     const code = text.charCodeAt(i)
     if (isChinese(code)) {
       chinese += 1
-      continue // 透明：不打断当前词
+      continue // Transparent: does not break the current word
     }
     if (isAlnum(code)) {
       if (!inWord) {

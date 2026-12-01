@@ -20,8 +20,7 @@ export function StatusBar() {
   const isDirty = useDocStore((state) => state.isDirty)
   const lastSaved = useDocStore((state) => state.lastSaved)
 
-  // 统计不再放在 selector 里：selector 每次 store 通知都会跑，而一次按键会
-  // 产生多次 set。deferred 让连打期间的中间值被丢弃，只在输入间隙算一次。
+  // Deferred keeps rapid keystrokes from recomputing stats on every store update.
   const deferredContent = useDeferredValue(content)
   const wordCount = useMemo(
     () => countWords(deferredContent),

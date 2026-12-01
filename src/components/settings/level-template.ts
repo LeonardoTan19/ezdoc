@@ -1,11 +1,5 @@
 /**
- * Seed value for a newly-added custom content level.
- *
- * A level must have fonts + style + paragraph or the rule fails validation on
- * save. Rather than synthesizing one from the schema — which would produce
- * empty strings that fail the CSS validators — the new level is cloned from an
- * existing one, so it is valid from the start and the user only edits what
- * differs.
+ * Seed value for a new custom content level, cloned from an existing level so it validates.
  */
 
 const PREFERRED_SOURCE_KEYS = ["body", "h1"]

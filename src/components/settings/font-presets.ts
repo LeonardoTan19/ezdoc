@@ -1,19 +1,5 @@
 /**
- * Font-family presets for the settings form.
- *
- * Two independent groups live here: stacks for the rule's `*Family` fields
- * (which style the rendered document) and stacks for the Markdown editor's own
- * text (`EDITOR_FONT_PRESETS`, which styles nothing in the output).
- *
- * A `*Family` field holds a full CSS font stack — the GB/T rules pair each
- * Chinese face with several aliases plus a generic fallback, e.g.
- * `仿宋_GB2312, 仿宋, FangSong, FangSong_GB2312, STFangsong, serif`. Typing that
- * by hand is error-prone, so the form offers these chains as presets and keeps a
- * free-text field for anything else.
- *
- * The stacks are the ones used by the builtin rules
- * (`src-tauri/crates/ezdoc-rules/builtin/`);
- * keep them in sync if a builtin YAML changes its chain.
+ * Font-family presets for the settings form: CSS stacks for rule fields and the editor.
  */
 
 export interface FontPreset {
@@ -57,15 +43,7 @@ export const LATIN_FONT_PRESETS: FontPreset[] = [
 ]
 
 /**
- * Stacks for the Markdown editor's own text (settings-store `editorSettings`).
- *
- * Monospace-first, since this is a source editor, with a CJK face appended:
- * none of the coding faces below ship Chinese glyphs, so without an explicit
- * fallback the Chinese in a draft would render in whatever the platform picks
- * and drift between machines.
- *
- * An empty stack is the fifth option, handled by the form rather than listed
- * here: it means "use CodeMirror's built-in monospace default".
+ * Monospace-first stacks for the Markdown editor text, with a CJK fallback appended.
  */
 export const EDITOR_FONT_PRESETS: FontPreset[] = [
   {
@@ -103,10 +81,7 @@ const PRESETS_BY_FIELD: Record<string, FontPreset[]> = {
   cnBookTitleFamily: CJK_FONT_PRESETS,
 }
 
-/**
- * Presets for a descriptor path, or null when the field is not a font stack.
- * Matches on the last path segment, so it works for any content level.
- */
+/** Presets for a path's last segment, or null when the field is not a font stack. */
 export function presetsForPath(path: string): FontPreset[] | null {
   const lastSegment = path.split(".").pop() ?? ""
   return PRESETS_BY_FIELD[lastSegment] ?? null

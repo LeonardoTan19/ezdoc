@@ -26,9 +26,6 @@ interface SettingsNavProps {
 
 /**
  * Left rail of the settings overlay: a search box over a flat section list.
- *
- * With ~100 rule fields, search is the fast path — a hit jumps straight to the
- * owning section, which the detail pane then scrolls to.
  */
 export function SettingsNav({
   entries,
@@ -96,7 +93,7 @@ function SectionList({
 }: SectionListProps) {
   const { t } = useTranslation()
 
-  // Track which groups are collapsed. Groups start expanded (not in the set).
+  // Track collapsed groups; groups start expanded (absent from the set).
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
   const toggleGroup = (labelKey: string) => {
@@ -111,16 +108,14 @@ function SectionList({
     })
   }
 
-  // The "add level" action belongs with the content group, so it is rendered
-  // right after the last content section rather than in a global toolbar.
+  // "Add level" renders right after the last content section.
   const lastContentIndex = entries.reduce(
     (last, entry, i) =>
       !isGroup(entry) && entry.id.startsWith("content.") ? i : last,
     -1
   )
 
-  // Walk entries, tracking which group we are inside so items under a collapsed
-  // group can be hidden.
+  // Track the current group so items under a collapsed group can be hidden.
   let currentGroup: string | null = null
   const visible: boolean[] = entries.map(() => true)
 

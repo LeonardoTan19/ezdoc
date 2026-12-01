@@ -5,17 +5,13 @@ import { useRuleStore } from "@/stores/rule-store"
 import { useSettingsStore } from "@/stores/settings-store"
 
 interface A4PaperProps {
-  /** Markdown 原文。编译（preview_compile IPC）在 use-preview-pipeline 内统一调度。 */
+  /** Markdown source; compilation is scheduled inside use-preview-pipeline. */
   content: string
 }
 
-/**
- * 纸张几何完全由 Typst 报告的 pageWidthPt/pageHeightPt 驱动（spec §3）：
- * 前端按 zoom 算宽度，不再依赖 HTML 管线算出的 CSS 变量。manifest 未就绪时
- * 没有任何页面可渲染（pageHashes 为空），预览为空白直到首轮编译返回。
- */
+/** Paper geometry comes from the Typst-reported pageWidthPt/pageHeightPt. */
 
-/** A4 纵向兜底（pt）。有页面但 manifest 宽度字段缺失时避免 NaN 宽度。 */
+/** A4 portrait fallback size in pt, used when manifest dimensions are missing. */
 const FALLBACK_PAGE_WIDTH_PT = 595.28
 const FALLBACK_PAGE_HEIGHT_PT = 841.89
 
@@ -33,8 +29,7 @@ export function A4Paper({ content }: A4PaperProps) {
     startTop: 0,
   })
 
-  // 前端按 zoom 算宽度（spec §3）：<img> 宽度 = pageWidthPt × scale。
-  // 不再设 --preview-scale：CSS zoom 与显式宽度二选一，这里用显式宽度，避免双重缩放。
+  // Scale by zoom with explicit widths; setting --preview-scale too would double-scale.
   const scale = previewZoom / 100
   const pageHashes = manifest?.pageHashes ?? []
   const pageWidthPt = manifest?.pageWidthPt ?? FALLBACK_PAGE_WIDTH_PT
@@ -42,8 +37,7 @@ export function A4Paper({ content }: A4PaperProps) {
   const pageWidth = `${pageWidthPt * scale}pt`
   const pageHeight = `${pageHeightPt * scale}pt`
 
-  // schedule 而非直接跑：编译走 IPC（异步），调度器负责合并 + 防抖；规则或分页
-  // 设置变化时 effect 重跑，触发一轮新编译。
+  // schedule (not a direct compile): the pipeline debounces and coalesces IPC compiles.
   useEffect(() => {
     schedule(content)
   }, [content, currentRule, schedule])
@@ -88,15 +82,13 @@ export function A4Paper({ content }: A4PaperProps) {
       <div className="paper-stack flex flex-col items-center gap-6">
         {pageHashes.map((hash, idx) => (
           <article
-            // 同一 hash 的页（内容相同的两页）不能共用 React key，否则首页
-            // 外的重复页会复用同一 DOM 节点 → 多页预览错乱。key 里带页号。
+            // Pages sharing a hash need distinct keys, or duplicate pages reuse one DOM node.
             key={`${idx}-${hash}`}
             data-page-index={idx + 1}
             className="paper-sheet relative bg-background shadow-lg"
             style={{ width: pageWidth, minHeight: pageHeight }}
           >
-            {/* 页图地址由宿主给（Tauri 下是 ezdoc-page:// 协议）；URL 含 hash，
-                改动只在末页时前 N−1 页 URL 不变，缓存命中零字节重取（spec §3）。 */}
+            {/* The host supplies the page URL; the hash keeps unchanged pages cached. */}
             <img
               src={engine.pageSrc(idx, hash)}
               alt={`page ${idx + 1}`}

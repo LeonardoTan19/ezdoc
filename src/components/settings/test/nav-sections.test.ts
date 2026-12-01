@@ -10,7 +10,7 @@ import {
   type SettingsSection,
 } from "../nav-sections"
 
-// 字段树由 Rust 生成（`ezdoc-cli schema`），运行期经引擎取；测试用同一份快照。
+// The field tree comes from Rust (`ezdoc-cli schema`); tests use the same snapshot.
 const descriptors = ruleSchemaJson as SchemaFieldDescriptor[]
 
 /** Minimal model: only `content` keys matter for catchall detection. */
@@ -23,7 +23,7 @@ function modelWith(contentKeys: string[]): Record<string, unknown> {
 const BUILTIN_LEVELS = ["body", "h1", "h2", "h3", "h4"]
 
 describe("buildNavEntries", () => {
-  it("lists basic,每个内容层级, page/pagination/parser and editor", () => {
+  it("lists basic, every content level, page/pagination/parser and editor", () => {
     const entries = buildNavEntries(descriptors, modelWith(BUILTIN_LEVELS))
     const ids = entries
       .filter((e): e is SettingsSection => !isGroup(e))

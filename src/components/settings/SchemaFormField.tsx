@@ -47,10 +47,9 @@ export function SchemaFormField({ descriptor }: SchemaFormFieldProps) {
     )
   }
 
-  // ═══ Object: Page dimensions — 具名尺寸下拉 + 手输宽高 ═══
-  // 匹配整条路径而不是末段：`size` 在 content.*.style 下是字号,同名不同义 ——
-  // 所以标签也不能走 ruleField.size（那是「大小」,指字号）。下拉选中具名尺寸
-  // 会整体覆写 dimensions；下方的 width/height 输入保留自定义尺寸的直接编辑。
+  // ═══ Object: Page dimensions — named size dropdown plus raw width/height ═══
+  // Match the whole path: `size` elsewhere is a font size, and picking a named size
+  // overwrites dimensions while the inputs below keep raw editing.
   if (descriptor.path === "page.dimensions") {
     return (
       <div className="grid gap-1.5">
@@ -280,12 +279,7 @@ function SchemaFormComplexField({ descriptor, label }: ComplexFieldProps) {
 }
 
 /**
- * A nested object: a labelled group whose scalar children sit in a two-column
- * grid and whose object children recurse.
- *
- * Catchall keys (custom content levels) are NOT handled here — the settings nav
- * owns adding, renaming and removing them, so this only ever sees the schema's
- * declared children.
+ * A nested object group; catchall custom levels are handled by the settings nav.
  */
 function SchemaFormObjectField({ descriptor, label }: ComplexFieldProps) {
   // ═══ Object (flat group — no border) ═══

@@ -5,7 +5,7 @@ export type FormatAction =
 
 type ChangeSpec = { from: number; to?: number; insert?: string }
 
-/** 加粗:选区被 `**` 包裹则取消,否则包裹;无选区则插入 `****` 并置光标于中间。 */
+/** Toggles bold: wrap or unwrap the selection, or insert `****` with the cursor inside. */
 export function toggleBold(view: EditorView): boolean {
   const { state } = view
   const { from, to } = state.selection.main
@@ -34,7 +34,7 @@ export function toggleBold(view: EditorView): boolean {
   return true
 }
 
-/** 标题 toggle:已有同级标题取消,不同级替换,无标题添加。作用于选区所在全部行。 */
+/** Toggles a heading level across every line the selection touches. */
 export function toggleHeading(view: EditorView, level: number): boolean {
   const { state } = view
   const { from, to } = state.selection.main
@@ -65,7 +65,7 @@ export function toggleHeading(view: EditorView, level: number): boolean {
   return true
 }
 
-/** 正文:移除选区所在行的标题前缀,使其成为普通正文段落;已是正文则无变化。 */
+/** Strips heading prefixes from the selected lines, turning them into body paragraphs. */
 export function toggleParagraph(view: EditorView): boolean {
   const { state } = view
   const { from, to } = state.selection.main
@@ -87,7 +87,7 @@ export function toggleParagraph(view: EditorView): boolean {
   return true
 }
 
-/** 无序列表 toggle:已有 `- ` 前缀取消,否则添加。作用于选区所在全部行。 */
+/** Toggles a `- ` bullet prefix across every line the selection touches. */
 export function toggleUnorderedList(view: EditorView): boolean {
   const { state } = view
   const { from, to } = state.selection.main
@@ -111,7 +111,7 @@ export function toggleUnorderedList(view: EditorView): boolean {
   return true
 }
 
-/** 有序列表 toggle:已有 `N. ` 前缀取消,否则按 1. 2. 3. 递增添加。作用于选区所在全部行。 */
+/** Toggles a numbered prefix across the selected lines, numbering them in order. */
 export function toggleOrderedList(view: EditorView): boolean {
   const { state } = view
   const { from, to } = state.selection.main
@@ -137,7 +137,7 @@ export function toggleOrderedList(view: EditorView): boolean {
   return true
 }
 
-/** 格式化分派:工具栏按钮通过 CodeMirrorHandle 调用此函数。 */
+/** Dispatches a toolbar format action; callers reach this through CodeMirrorHandle. */
 export function executeFormat(view: EditorView, action: FormatAction): boolean {
   switch (action) {
     case "bold":

@@ -1,21 +1,22 @@
 /**
- * 纯 trailing 防抖 + 载荷合并 + 作废旧轮的调度器。
+ * Trailing-only debounce that coalesces payloads and invalidates stale rounds.
  *
- * 与普通防抖的差别：
- *   - 新载荷**替换**待处理载荷而非排队，缓冲窗口内的 N 次输入只触发一次执行；
- *   - 每轮带 generation，延迟回调醒来时若已被新一轮取代则直接丢弃，
- *     避免过期结果覆盖新结果；
- *   - 执行体在 animation frame 内运行，让触发方（如按键）先提交先绘制。
+ * Differences from a plain debounce:
+ *   - a new payload **replaces** the pending one, so N inputs in the window run once;
+ *   - each round carries a generation, and a delayed callback superseded by a
+ *     newer round is dropped instead of overwriting newer results;
+ *   - the body runs inside an animation frame, letting the trigger (a keypress,
+ *     say) commit and paint first.
  *
- * 计时器与帧调度可注入，便于在 jsdom 下确定性测试。
+ * Timers and frame scheduling are injectable for deterministic tests under jsdom.
  */
 export interface CoalescingSchedulerOptions {
   /**
-   * 防抖窗口毫秒数。传函数则在每次调度时求值 —— 自适应窗口需要这样，
-   * 否则窗口会被创建调度器那一刻的值锁死。
+   * Debounce window in milliseconds; a function is evaluated per schedule —
+   * adaptive windows need this, or the window would be frozen at creation time.
    */
   delayMs: number | (() => number)
-  /** 首次调度是否跳过防抖（避免首屏空白）。默认 true。 */
+  /** Skip the debounce on the first schedule to avoid a blank first paint. Defaults to true. */
   immediateFirst?: boolean
   setTimer?: (fn: () => void, ms: number) => number
   clearTimer?: (handle: number) => void
@@ -25,7 +26,7 @@ export interface CoalescingSchedulerOptions {
 
 export interface CoalescingScheduler<T> {
   schedule: (payload: T) => void
-  /** 取消待处理的一轮（不影响已开始执行的）。 */
+  /** Cancel the pending round (does not affect one already running). */
   cancel: () => void
 }
 

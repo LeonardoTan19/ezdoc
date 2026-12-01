@@ -1,8 +1,5 @@
 /**
- * Immutable deep get/set on dot-separated paths (e.g. "content.body.style.size").
- *
- * `setDeep` clones only the objects along the target path, returning a new root
- * so React state updates trigger re-renders without mutating the source model.
+ * Immutable deep get/set on dot-separated paths; `setDeep` clones only the objects along the path.
  */
 
 type UnknownRecord = Record<string, unknown>
@@ -20,9 +17,7 @@ export function getDeep(root: unknown, path: string): unknown {
 }
 
 /**
- * Return a new object tree with `path` set to `value`. Intermediate segments
- * that are missing or non-object are created as fresh records. The input is
- * never mutated.
+ * Return a new object tree with `path` set to `value`, creating missing intermediate records.
  */
 export function setDeep(
   root: unknown,

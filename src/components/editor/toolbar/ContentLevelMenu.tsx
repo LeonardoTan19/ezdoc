@@ -37,7 +37,7 @@ interface HeadingOption {
   labelKey: string
 }
 
-/** 正文：把标题行变回普通段落。 */
+/** Body: turns heading lines back into plain paragraphs. */
 const bodyOption: HeadingOption = {
   action: "body",
   icon: ParagraphIcon,
@@ -45,7 +45,7 @@ const bodyOption: HeadingOption = {
   labelKey: "toolbar.formatBody",
 }
 
-/** 规则标准标题等级（H1–H4），始终显示。 */
+/** Standard rule heading levels (H1–H4), always shown. */
 const standardHeadingOptions: HeadingOption[] = [
   {
     action: "h1",
@@ -73,7 +73,7 @@ const standardHeadingOptions: HeadingOption[] = [
   },
 ]
 
-/** 自定义标题等级候选（H5/H6），是否显示取决于当前规则是否定义了对应 content 等级。 */
+/** Custom levels (H5/H6), shown only when the current rule defines them. */
 const customLevelOptions: {
   level: number
   icon: typeof Heading01Icon
@@ -98,7 +98,7 @@ export function ContentLevelMenu({ editorRef }: ContentLevelMenuProps) {
   const { t } = useTranslation()
   const ruleContent = useRuleStore((state) => state.currentRule?.content)
 
-  /** 自定义等级选项：仅保留当前规则 content 中实际定义的 H5/H6。 */
+  /** Keeps only the H5/H6 options the current rule defines. */
   const customHeadingOptions: HeadingOption[] = useMemo(
     () =>
       customLevelOptions

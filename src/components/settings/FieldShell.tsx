@@ -19,11 +19,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * Label + control + a reset affordance.
- *
- * The reset button only appears when the field differs from the builtin
- * baseline, so it doubles as a "you changed this" marker — useful when scanning
- * a section to see what has been touched.
+ * Label, control and a reset button that appears once the field differs from the builtin.
  */
 export function FieldShell({ path, label, children }: FieldShellProps) {
   const { t } = useTranslation()

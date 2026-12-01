@@ -1,34 +1,32 @@
 /**
- * 由实测耗时驱动的自适应防抖窗口。
+ * Adaptive debounce window driven by measured compile time.
  *
- * 目标：窗口跟目标机器的真实性能挂钩。慢机器或大文档上窗口自动放宽，避免连打
- * 期间反复启动一轮跑不完的重活；快机器上收到下限，保持响应。
- *
- * 用 EMA 而不是直接取上一轮耗时，原因是单次异常值（样式注入后的第一轮、一次
- * GC 停顿、图片加载引发的重排）会把窗口顶到上限，而取上一轮值意味着一次异常
- * 就能独占后续整个窗口决策。EMA 让异常值只贡献 alpha 的权重。
+ * The window widens on slow machines or large documents so repeated keystrokes
+ * don't restart work that never finishes, and narrows to the floor on fast ones.
+ * An EMA (rather than the last duration) stops one outlier from pinning the
+ * window at the ceiling.
  */
 export interface AdaptiveWindowOptions {
-  /** 窗口下限。再快也不低于此值，否则等于没有防抖。 */
+  /** Lower bound; a faster window would amount to no debounce. */
   minMs?: number
-  /** 窗口上限。再慢也不高于此值，否则停手后迟迟不出结果。 */
+  /** Upper bound; a slower window would delay results after typing stops. */
   maxMs?: number
-  /** 窗口 = EMA * factor。留出余量，让下一轮开始前上一轮已经画完。 */
+  /** Window = EMA * factor, leaving headroom for the previous run to finish. */
   factor?: number
-  /** EMA 平滑系数，新样本的权重。越小越平滑、越迟钝。 */
+  /** EMA weight of a new sample; smaller is smoother but slower. */
   alpha?: number
-  /** 还没有任何实测数据时用的窗口。 */
+  /** Window used before any sample has been recorded. */
   initialMs?: number
 }
 
 export interface AdaptiveWindow {
-  /** 当前应采用的窗口毫秒数。 */
+  /** Window in milliseconds to use now. */
   current: () => number
-  /** 记录一轮实测耗时（毫秒）。 */
+  /** Record one measured run duration in milliseconds. */
   record: (durationMs: number) => void
-  /** 当前 EMA，尚无样本时为 null。诊断用。 */
+  /** Current EMA, or null before any sample; for diagnostics. */
   averageMs: () => number | null
-  /** 丢弃已学到的数据，回到初始窗口。 */
+  /** Discard learned samples and return to the initial window. */
   reset: () => void
 }
 
@@ -52,9 +50,9 @@ export function createAdaptiveWindow(
   } = options
 
   /**
-   * EMA 的存储上限。超出这个值的耗时对窗口决策不再有任何影响（输出已经被 maxMs
-   * 截断），但会拖长恢复时间：EMA 从 5000 衰减到 200 要二十来轮，期间窗口一直
-   * 贴在上限。截在这里让"曾经很慢"的记忆有界。
+   * Cap on the stored EMA. Durations above it no longer affect the window (the
+   * output is already clamped by maxMs) but would stretch recovery, so capping
+   * keeps the memory of "once slow" bounded.
    */
   const emaCeiling = maxMs / factor
 
@@ -68,11 +66,11 @@ export function createAdaptiveWindow(
     },
 
     record(durationMs: number) {
-      // 防御非有限值：一次 NaN 会永久污染 EMA，之后每轮都算不出窗口。
+      // Reject non-finite values: one NaN would poison the EMA permanently.
       if (!Number.isFinite(durationMs) || durationMs < 0) return
       const sample = Math.min(durationMs, emaCeiling)
-      // 首个样本直接采用而不与假想初值混合：跟初值混合等于让猜的数字影响前
-      // 几轮的判断，而我们已经有真实测量了。
+      // Adopt the first sample outright; mixing it with a guess would skew the
+      // early rounds even though a real measurement already exists.
       ema = ema === null ? sample : ema * (1 - alpha) + sample * alpha
     },
 

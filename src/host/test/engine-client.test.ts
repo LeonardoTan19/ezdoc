@@ -3,8 +3,8 @@ import type { RuleConfig } from "@/engine"
 import { createEngineClient, type EngineRequest } from "../engine-client"
 import type { SaveTarget } from "../types"
 
-// 线上格式与 Rust `ezdoc-api::Request` 一一对应（serde tag="method",
-// content="params", camelCase）。这里锁住 TS 侧发出的形状。
+// Wire format mirrors Rust `ezdoc-api::Request` (serde tag="method",
+// content="params", camelCase); these tests lock the shape the TS side sends.
 
 const rule = { name: "r" } as unknown as RuleConfig
 
@@ -51,7 +51,7 @@ describe("createEngineClient", () => {
     expect(call).toHaveBeenCalledExactlyOnceWith(expected)
   })
 
-  it("pageSrc 与 exportPdf 交给宿主，不经分发", async () => {
+  it("passes pageSrc and exportPdf to the host without dispatch", async () => {
     const { client, call, pageSrc, exportPdf } = setup()
     const target = "/tmp/a.pdf" as unknown as SaveTarget
 
@@ -63,7 +63,7 @@ describe("createEngineClient", () => {
     expect(call).not.toHaveBeenCalled()
   })
 
-  it("宿主的错误原样抛出", async () => {
+  it("rethrows host errors unchanged", async () => {
     const { client, call } = setup()
     const error = { code: "RULE_PARSE_FAILED", message: "bad" }
     call.mockRejectedValueOnce(error)

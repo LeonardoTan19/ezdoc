@@ -1,13 +1,12 @@
 import { describe, it, expect, vi } from "vitest"
 import { render, screen, within, fireEvent } from "@testing-library/react"
 
-// 内置规则来自引擎（异步）；用 parity fixture 充当内置规则。fixture 设了编辑器
-// 字体，内置规则不设——去掉它，让「全新安装」的默认值断言成立。
+// Use the parity fixture as the builtin rule, without its editor font, to model a fresh install.
 vi.mock("@/host", async () => {
   const { fixtureRule } = await import("@/engine/schema/test/fixture-rule")
   const rule = fixtureRule()
   delete rule.editor?.fontFamily
-  // 字段树本来由引擎提供；用 Rust 生成的 golden 充当引擎的返回。
+  // Use the Rust-generated golden schema as the engine's response.
   const schema = (await import("@/engine/schema/test/rule-schema.json")).default
   return {
     engine: {
@@ -35,7 +34,7 @@ const i18n = (await import("@/locales")).default
 const { SettingsOverlay } = await import("../SettingsOverlay")
 const { useRuleStore } = await import("@/stores/rule-store")
 
-// 规则 store 由 App 挂载时初始化，设置面板只读它。
+// The rule store is initialized by App; the settings panel only reads it.
 await useRuleStore.getState().initializeRule()
 
 function renderOverlay(open: boolean) {
@@ -73,7 +72,7 @@ describe("SettingsOverlay smoke", () => {
 
     // The rule name field of the (first) builtin.
     expect(screen.getByDisplayValue("parity fixture")).toBeTruthy()
-    // A content-level field must not be rendered while 基础 is selected.
+    // A content-level field must not be rendered while the basic section is selected.
     expect(screen.queryByText("每行字数")).toBeNull()
   })
 

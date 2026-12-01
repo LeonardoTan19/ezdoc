@@ -8,15 +8,9 @@ import type { PageManifest } from "@/lib/types"
 
 const DOC_STORAGE_KEY = "ezdoc-document"
 
-/**
- * 文档写盘走节流层。
- *
- * persist 默认在每次 set 之后同步序列化并写 localStorage，而 content 是每按
- * 一个键就 set 的 —— 那次写入直接压在按键的关键路径上。节流层把窗口内的写入
- * 合并成一次，并排到空闲时段执行；页面隐藏、卸载时立即落盘。
- */
+/** Throttle persistence so each keystroke doesn't serialize the document to disk. */
 const throttledStorage = createThrottledStorage({
-  // 惰性访问：测试环境可能在导入本模块之后才补 localStorage。
+  // Lazy lookup: tests may install localStorage after this module loads.
   getItem: (key) =>
     typeof localStorage === "undefined" ? null : localStorage.getItem(key),
   setItem: (key, value) => {
@@ -31,14 +25,14 @@ attachFlushOnPageHide(throttledStorage)
 
 interface DocState {
   content: string
-  /** 最近一次被接受的 Typst 排版 manifest（null = 尚未编译成功）。 */
+  /** Latest accepted Typst manifest (null until the first compile succeeds). */
   manifest: PageManifest | null
   title: string
   isDirty: boolean
   lastSaved: string | null
 
   setContent: (content: string) => void
-  /** spec §3：只接受 revision 严格大于当前值的 manifest，过期 IPC 响应直接丢弃。 */
+  /** Accept only a manifest with a strictly newer revision; drop stale responses. */
   updateManifest: (manifest: PageManifest) => void
   setTitle: (title: string) => void
   save: () => void
@@ -61,8 +55,7 @@ export const useDocStore = create<DocState>()(
 
       updateManifest(manifest) {
         set((state) => {
-          // spec §3：revision 单调递增。IPC 响应可能乱序（前一轮未回、后一轮已
-          // 发），只有 revision 大于当前接受值的才算数，否则整份丢弃。
+          // Revisions increase monotonically; out-of-order IPC responses are dropped.
           if (manifest.revision <= (state.manifest?.revision ?? 0)) {
             return state
           }

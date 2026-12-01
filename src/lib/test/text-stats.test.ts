@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 import { countChars, countWords } from "../text-stats"
 
 /**
- * 直白的逐条正则参考实现。单趟扫描版必须与它逐字节等价，
- * 否则状态栏的数字会悄悄变掉。
+ * Straightforward per-call regex reference implementation. The single-pass
+ * version must match it byte for byte, or the status bar numbers drift silently.
  */
 function referenceCountWords(text: string): number {
   if (!text) return 0
@@ -23,7 +23,8 @@ const CASES: Array<[string, string]> = [
   ["纯中文", "这是一份公文正文。"],
   ["纯英文", "hello world foo"],
   ["中英混排", "本文档 uses GB/T 9704 标准"],
-  // 中文对西文断词透明：原实现先抽走中文，两段字母会接成一个词
+  // Chinese is transparent to Latin word breaks: the reference strips Chinese first,
+  // joining the letters
   ["中文夹在字母中间", "ab中cd"],
   ["数字与字母相连", "abc123 456def"],
   ["标点分隔", "a,b;c.d!e?f"],
@@ -41,27 +42,27 @@ const CASES: Array<[string, string]> = [
 ]
 
 describe("countWords", () => {
-  it.each(CASES)("与原实现一致：%s", (_label, input) => {
+  it.each(CASES)("matches the reference implementation: %s", (_label, input) => {
     expect(countWords(input)).toBe(referenceCountWords(input))
   })
 
-  it("中文按字计、西文按词计", () => {
+  it("counts Chinese per character and Latin per word", () => {
     expect(countWords("你好世界")).toBe(4)
     expect(countWords("hello world")).toBe(2)
     expect(countWords("你好 hello")).toBe(3)
   })
 
-  it("中文字符不打断西文词", () => {
-    expect(countWords("ab中cd")).toBe(2) // 1 个中文 + 1 个词
+  it("does not break a Latin word at a Chinese character", () => {
+    expect(countWords("ab中cd")).toBe(2) // 1 Chinese character + 1 word
   })
 
-  it("空串返回 0", () => {
+  it("returns 0 for an empty string", () => {
     expect(countWords("")).toBe(0)
   })
 })
 
 describe("countChars", () => {
-  it("返回原始字符数，不做任何剥除", () => {
+  it("returns the raw character count without stripping", () => {
     expect(countChars("")).toBe(0)
     expect(countChars("**abc**")).toBe(7)
     expect(countChars("你好")).toBe(2)

@@ -7,8 +7,9 @@ import {
 } from "@/lib/debug-events"
 
 /**
- * `invoke` + debug 事件。`label` 是事件里显示的名字，缺省为命令名——分发命令
- * `engine` 传 `engine:<method>`，否则所有引擎调用在面板里都叫 `engine`。
+ * `invoke` plus a debug event. `label` is the name shown in the event and
+ * defaults to the command; the dispatch command `engine` passes `engine:<method>`
+ * so engine calls stay distinguishable in the panel.
  */
 export async function trackedInvoke<T>(
   command: string,

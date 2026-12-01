@@ -38,8 +38,7 @@ describe("buildLevelTemplate", () => {
   })
 
   it("falls back to a complete level when content holds none", () => {
-    // 值级校验只有引擎一份，这里只保证结构（fonts + style + paragraph）齐全，
-    // 否则新增层级在保存时会被引擎拒绝。
+    // Only the engine validates values, so just ensure the structure is complete here.
     const template = buildLevelTemplate({})
     expect(isContentLevel(template)).toBe(true)
   })
@@ -51,7 +50,7 @@ describe("buildLevelTemplate", () => {
       content: { ...content, custom1: buildLevelTemplate(content) },
     }
     expect(isContentLevel(next.content.custom1)).toBe(true)
-    // 内置层级原样保留，只多一个键。
+    // Builtin levels are preserved, with one key added.
     expect(Object.keys(next.content)).toEqual([
       ...Object.keys(builtin.content),
       "custom1",
