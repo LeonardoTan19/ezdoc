@@ -9,7 +9,6 @@
 		"file": "File",
 		"import": "Import",
 		"exportMarkdown": "Export Markdown",
-		"exportHtml": "Export HTML",
 		"exportPdf": "Export PDF",
 		"statsAria": "Document stats",
 		"wordCount": "Words {{count}}",
@@ -88,9 +87,6 @@
 	"codemirror": {
 		"editorAria": "Official document Markdown editor"
 	},
-	"fileSystem": {
-		"popupBlocked": "Popup was blocked. Please allow popups in your browser settings"
-	},
 	"ruleField": {
 		"name": "Rule Name",
 		"version": "Version",
@@ -148,39 +144,6 @@
 		"disabledSyntax": "Disabled Syntax (comma separated)",
 		"localStyleAliases": "Local Style Aliases",
 		"charsPerLine": "Characters per line"
-	},
-	"errors": {
-		"validator": {
-			"ruleConfigEmpty": "Rule config cannot be empty",
-			"ruleConfigObject": "Rule config must be an object",
-			"nonEmptyString": "Must be a non-empty string",
-			"string": "Must be a string",
-			"cssLength": "Must be a valid CSS length (e.g. 16pt, 37mm, 2em, 0)",
-			"cssLineHeight": "Must be a valid line-height (number or length)",
-			"cssParagraphSpacing": "Must be a valid paragraph spacing (length, 0, or Nlines)",
-			"charsPerLine": "Must be a positive integer, or omitted to disable the per-line character grid",
-			"cssColor": "Must be a valid color value (hex/rgb/rgba/hsl/hsla)",
-			"fontWeight": "Must be a 100-900 hundred-step number",
-			"textAlign": "Must be one of left/center/right/justify",
-			"boolean": "Must be a boolean",
-			"enterStyle": "Must be paragraph or lineBreak",
-			"missingOrInvalidField": "Missing field or invalid type",
-			"pageDimensionsRequired": "Must provide dimensions(width/height)",
-			"pageOrientation": "Must be portrait or landscape",
-			"object": "Must be an object",
-			"paginationNumberStyle": "Must be one of arabic/roman/zhHans/zhHant",
-			"verticalAnchor": "Must be top or bottom",
-			"horizontalAnchor": "Must be one of left/center/right/outside/inside",
-			"invalidExpression": "Invalid expression: {expression}",
-			"convertibleCssLength": "Must be a CSS length convertible to px (mm/cm/in/pt/px/0)",
-			"array": "Must be an array",
-			"invalidSyntaxItem": "Contains invalid syntax item",
-			"aliasKeyEmpty": "Alias key cannot be empty",
-			"aliasTargetString": "Alias target path must be a string",
-			"aliasTargetFormat": "Alias target path format is invalid (dot-separated path required)",
-			"aliasTargetScope": "Alias target path must be within content.*",
-			"aliasTargetUnsafe": "Alias target path contains unsafe segments"
-		}
 	},
 	"settingsNav": {
 		"basic": "Basic",

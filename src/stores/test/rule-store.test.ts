@@ -30,8 +30,6 @@ describe("rule-store initializeRule", () => {
       currentRule: null,
       ruleOrigin: null,
       availableRules: [],
-      compiledRule: null,
-      customStyles: {},
     })
   })
 

@@ -51,7 +51,7 @@ bun run release       # 发布脚本（tag 驱动）
 # 测试（Vitest + jsdom）
 bunx vitest run                           # 运行全部测试
 bunx vitest                               # 监听模式
-bunx vitest run src/engine/compiler/test  # 单个目录
+bunx vitest run src/engine/validation/test  # 单个目录
 bunx vitest run -t "test name"            # 按名称过滤
 
 # Rust 测试（在 src-tauri/ 下执行）
@@ -96,8 +96,6 @@ cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc --bin ezdoc-cli -- <inpu
 
 - **`validateRule(config)`** — 校验规则配置（Zod + 手写校验）
 - **`getBuiltinRules()`** — 获取内置排版规则
-- **`compileRule(config, host)`** — 编译为 CSS（v0.1 遗留，仅设置页实时样式与导出 HTML 使用）
-- **`DEFAULT_HOST`** — 默认 DOM 选择器集合
 
 它是 `RuleConfig` 的**真相源**：Rust 侧 `rule.rs` 是手写的 serde 镜像（不做 codegen），
 parity 测试保证两侧一致。

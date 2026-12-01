@@ -1,44 +1,11 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { RuleConfig } from "@/engine"
-import {
-  compileRule,
-  validateRule,
-  getBuiltinRules,
-  DEFAULT_HOST,
-} from "@/engine"
-import type { CompiledRule, ValidationResult, HostSelectors } from "@/engine"
+import { getBuiltinRules, validateRule } from "@/engine"
+import type { ValidationResult } from "@/engine"
 import { RuleConfigSchema } from "@/engine/schema"
-import { sanitizeCssValue } from "@/engine/utils/css-sanitize-utils"
 
 const RULE_STORAGE_KEY = "ezdoc-rule"
-
-const RESERVED_CUSTOM_STYLE_KEYS = new Set([
-  "--page-margins-top",
-  "--page-margins-right",
-  "--page-margins-bottom",
-  "--page-margins-left",
-])
-
-function normalizeCustomStyles(
-  input: Record<string, string>
-): Record<string, string> {
-  return Object.entries(input).reduce<Record<string, string>>(
-    (acc, [key, value]) => {
-      const normalizedKey = key.startsWith("--") ? key : `--${key}`
-      const normalizedValue = sanitizeCssValue(value)
-      if (
-        normalizedKey.length > 2 &&
-        normalizedValue.length > 0 &&
-        !RESERVED_CUSTOM_STYLE_KEYS.has(normalizedKey)
-      ) {
-        acc[normalizedKey] = normalizedValue
-      }
-      return acc
-    },
-    {}
-  )
-}
 
 /**
  * Where the current rule came from.
@@ -72,18 +39,10 @@ interface RuleState {
   currentRule: RuleConfig | null
   ruleOrigin: RuleOrigin | null
   availableRules: RuleConfig[]
-  compiledRule: CompiledRule | null
-  customStyles: Record<string, string>
-  host: HostSelectors
 
   loadRule: (rule: RuleConfig) => void
   saveRule: (rule: RuleConfig) => ValidationResult
-  setCustomStyle: (key: string, value: string) => void
-  resetCustomStyles: () => void
   initializeRule: () => void
-
-  getCssVariables: () => Record<string, string>
-  getRuleCssText: () => string
 }
 
 export const useRuleStore = create<RuleState>()(
@@ -92,19 +51,14 @@ export const useRuleStore = create<RuleState>()(
       currentRule: null,
       ruleOrigin: null,
       availableRules: [],
-      compiledRule: null,
-      customStyles: {},
-      host: DEFAULT_HOST,
 
       loadRule(rule) {
         const validation = validateRule(rule)
         if (!validation.valid) {
           throw new Error(`Invalid rule: ${validation.errors.join(", ")}`)
         }
-        const compiled = compileRule(rule, get().host)
         set({
           currentRule: rule,
-          compiledRule: compiled,
           ruleOrigin: classifyOrigin(rule),
         })
       },
@@ -119,30 +73,12 @@ export const useRuleStore = create<RuleState>()(
         // but does NOT persist.
         const current = get().currentRule
         if (current && current.name === rule.name) {
-          const compiled = compileRule(rule, get().host)
           set({
             currentRule: rule,
-            compiledRule: compiled,
             ruleOrigin: classifyOrigin(rule),
           })
         }
         return validation
-      },
-
-      setCustomStyle(key, value) {
-        const normalizedKey = key.startsWith("--") ? key : `--${key}`
-        if (RESERVED_CUSTOM_STYLE_KEYS.has(normalizedKey)) {
-          const styles = { ...get().customStyles }
-          delete styles[key]
-          delete styles[normalizedKey]
-          set({ customStyles: styles })
-          return
-        }
-        set((s) => ({ customStyles: { ...s.customStyles, [key]: value } }))
-      },
-
-      resetCustomStyles() {
-        set({ customStyles: {} })
       },
 
       initializeRule() {
@@ -184,32 +120,12 @@ export const useRuleStore = create<RuleState>()(
           get().loadRule(builtin[0]!)
         }
       },
-
-      getCssVariables() {
-        const compiled = get().compiledRule
-        if (!compiled) return {}
-        return {
-          ...compiled.tokens,
-          ...normalizeCustomStyles(get().customStyles),
-        }
-      },
-
-      getRuleCssText() {
-        const compiled = get().compiledRule
-        if (!compiled) return ""
-        const customLines = Object.entries(
-          normalizeCustomStyles(get().customStyles)
-        ).map(([key, value]) => `  ${key}: ${value};`)
-        if (customLines.length === 0) return compiled.cssText
-        return `${compiled.cssText}\n\n:root {\n${customLines.join("\n")}\n}`
-      },
     }),
     {
       name: RULE_STORAGE_KEY,
       partialize: (state) => ({
         currentRule: state.currentRule,
         ruleOrigin: state.ruleOrigin,
-        customStyles: state.customStyles,
       }),
     }
   )

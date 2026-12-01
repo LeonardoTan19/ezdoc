@@ -54,7 +54,7 @@ describe("usePreviewPipeline", () => {
     // 默认实现：revision 逐次递增，模拟 engine 单调 revision（spec §3）。
     let nextRevision = 1
     trackedInvoke.mockImplementation(async () => makeManifest(nextRevision++))
-    useDocStore.setState({ html: "", manifest: null })
+    useDocStore.setState({ manifest: null })
     useRuleStore.setState({ currentRule: testRule })
   })
 

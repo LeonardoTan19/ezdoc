@@ -20,8 +20,7 @@ const FALLBACK_PAGE_WIDTH_PT = 595.28
 const FALLBACK_PAGE_HEIGHT_PT = 841.89
 
 export function A4Paper({ content }: A4PaperProps) {
-  const compiledRule = useRuleStore((s) => s.compiledRule)
-  const paginationConfig = useRuleStore((s) => s.currentRule?.pagination)
+  const currentRule = useRuleStore((s) => s.currentRule)
   const previewZoom = useSettingsStore((s) => s.previewSettings.zoom)
   const { manifest, schedule } = usePreviewPipeline()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -47,7 +46,7 @@ export function A4Paper({ content }: A4PaperProps) {
   // 设置变化时 effect 重跑，触发一轮新编译。
   useEffect(() => {
     schedule(content)
-  }, [content, compiledRule, paginationConfig, schedule])
+  }, [content, currentRule, schedule])
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return

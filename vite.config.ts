@@ -34,11 +34,6 @@ export default defineConfig({
               priority: 20,
             },
             {
-              name: "markdown",
-              test: /node_modules[\\/](markdown-it|linkify-it|mdurl|uc\.micro|entities|punycode\.js)([\\/]|$)/,
-              priority: 20,
-            },
-            {
               name: "schema",
               test: /node_modules[\\/](yaml|zod)([\\/]|$)/,
               priority: 20,

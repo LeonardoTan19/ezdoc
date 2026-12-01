@@ -28,7 +28,6 @@ cargo fmt --check                          # bare rustfmt not authoritative (edi
 # CLI
 cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
 
-bun bench/engine-bench.ts [--group parser|compiler|utils|end-to-end] [--no-log]
 bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
 bun run release commit                     # build + tests, commit, tag
 ```
@@ -46,11 +45,11 @@ markdown → preview_compile IPC ({ markdown, config })
 
 ### Rules layer (`src/engine/`)
 
-Pure TS, no UI deps; `src/engine/index.ts` is the sole public API. Single source of truth for `RuleConfig` (Zod + validation + built-in YAML). `compileRule` (CSS) and `MarkdownParser` are v0.1 legacy, pending removal.
+Pure TS, no UI deps; `src/engine/index.ts` is the sole public API. Single source of truth for `RuleConfig` (Zod + validation + built-in YAML).
 
-- Zod defines `RuleConfig`; built-ins YAML via `schema/yaml-mapper.ts`; `validateRule()` is hand-written (compose `patternValidator`, `setValidator`, `typeValidator`).
+- Zod defines `RuleConfig`; built-ins YAML via `schema/yaml-mapper.ts`; `validateRule()` lives in `validation/` and is hand-written (compose `patternValidator`, `setValidator`, `typeValidator`).
 - `rule.rs` is a hand-written serde mirror (no codegen); parity test keeps fixture `src/engine/schema/test/rule-config-full.yaml` and the Rust structs in sync — change both sides together.
-- Engine errors are i18n-free `ValidationErrorCode`/`ParseErrorCode`; app translates via `ERROR_CODE_TO_I18N_KEY`.
+- Engine errors are i18n-free `ValidationErrorCode`; Rust reports its own structured error codes through IPC.
 
 ### Typesetting engine (`src-tauri/src/engine/`)
 
@@ -71,8 +70,8 @@ Tauri adapters live outside `engine/`:
 
 ### App layer & Tauri
 
-- `A4Paper.tsx` renders `<img src="ezdoc-page://N?v=hash">`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale). `use-markdown.ts` / `use-paginator.ts` are legacy leftovers.
-- `src/stores/` Zustand; `src/lib/` app utilities + export HTML; PDF export calls Tauri `export_pdf` (Typst pipeline).
+- `A4Paper.tsx` renders `<img src="ezdoc-page://N?v=hash">`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale).
+- `src/stores/` Zustand; `src/lib/` app utilities; PDF export calls Tauri `export_pdf` (Typst pipeline).
 - Cargo package `ezdoc`, lib `ezdoc_lib`; `src-tauri/src/bin/ezdoc-cli.rs` is a standalone CLI; navigation plugin opens external `http(s)/mailto/tel` in the system browser; window hidden until `PageLoadEvent::Finished`.
 
 ## Conventions

@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { useRuleStore } from "@/stores/rule-store"
 import { useDocStore } from "@/stores/doc-store"
-import { useStyleInjector } from "@/hooks/use-style-injector"
 import { useSplitPane } from "@/hooks/use-split-pane"
 import { useAutoSave } from "@/hooks/use-auto-save"
 import CodeMirrorReact from "@/components/editor/CodeMirrorReact"
@@ -22,9 +21,6 @@ export function App() {
   useEffect(() => {
     initializeRule()
   }, [initializeRule])
-
-  // Style injection
-  useStyleInjector()
 
   // Auto-save on the configured interval
   useAutoSave()

@@ -1,13 +1,10 @@
 import { useCallback } from "react"
 import { useDocStore } from "@/stores/doc-store"
-import { useRuleStore } from "@/stores/rule-store"
 
 export function useFileSystem() {
   const setContent = useDocStore((s) => s.setContent)
-  const title = useDocStore((s) => s.title)
-  const getRuleCssText = useRuleStore((s) => s.getRuleCssText)
-  // content / html 按需读，不订阅：两者都随按键变化，订阅会让宿主（Toolbar）
-  // 每按一个键就重渲染一次，而导出只在点击那一刻需要它们的当前值。
+  // content 按需读，不订阅：它随按键变化，订阅会让宿主（Toolbar）每按一个键
+  // 就重渲染一次，而导出只在点击那一刻需要它的当前值。
 
   const importFile = useCallback(
     async (file: File): Promise<string> => {
@@ -36,33 +33,6 @@ export function useFileSystem() {
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" })
     downloadBlob(blob, finalName)
   }, [])
-
-  const exportHtml = useCallback(
-    (filename = "document.html") => {
-      const finalName = filename.endsWith(".html")
-        ? filename
-        : `${filename}.html`
-      const { html } = useDocStore.getState()
-      const fullHtml = `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8">
-  <title>${title || "Document"}</title>
-  <style>
-${getRuleCssText()}
-  </style>
-</head>
-<body>
-  <article class="export-document">
-${html}
-  </article>
-</body>
-</html>`
-      const blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" })
-      downloadBlob(blob, finalName)
-    },
-    [title, getRuleCssText]
-  )
 
   const setupDropZone = useCallback(
     (
@@ -101,7 +71,7 @@ ${html}
     [importFile]
   )
 
-  return { importFile, exportMarkdown, exportHtml, setupDropZone }
+  return { importFile, exportMarkdown, setupDropZone }
 }
 
 function downloadBlob(blob: Blob, filename: string) {

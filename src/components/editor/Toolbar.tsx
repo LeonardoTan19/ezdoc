@@ -27,7 +27,7 @@ interface ToolbarProps {
 
 export function Toolbar({ editorRef }: ToolbarProps) {
   const { t } = useTranslation()
-  const { importFile, exportMarkdown, exportHtml } = useFileSystem()
+  const { importFile, exportMarkdown } = useFileSystem()
   const { exportPdf } = usePdfExport()
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -99,9 +99,6 @@ export function Toolbar({ editorRef }: ToolbarProps) {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => exportMarkdown()}>
             {t("toolbar.exportMarkdown")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => exportHtml()}>
-            {t("toolbar.exportHtml")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => exportPdf()}>
             {t("toolbar.exportPdf")}

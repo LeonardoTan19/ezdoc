@@ -9,7 +9,6 @@
 		"file": "文件",
 		"import": "导入",
 		"exportMarkdown": "导出 Markdown",
-		"exportHtml": "导出 HTML",
 		"exportPdf": "导出 PDF",
 		"statsAria": "文档统计",
 		"wordCount": "字数 {{count}}",
@@ -88,9 +87,6 @@
 	"codemirror": {
 		"editorAria": "公文 Markdown 编辑器"
 	},
-	"fileSystem": {
-		"popupBlocked": "弹出窗口被拦截，请在浏览器设置中允许弹出窗口"
-	},
 	"ruleField": {
 		"name": "标准名称",
 		"version": "版本",
@@ -148,39 +144,6 @@
 		"disabledSyntax": "禁用语法（逗号分隔）",
 		"localStyleAliases": "本地样式别名",
 		"charsPerLine": "每行字数"
-	},
-	"errors": {
-		"validator": {
-			"ruleConfigEmpty": "标准配置不能为空",
-			"ruleConfigObject": "标准配置必须是对象",
-			"nonEmptyString": "必须是非空字符串",
-			"string": "必须是字符串",
-			"cssLength": "必须是合法长度值（例如 16pt、37mm、2em、0）",
-			"cssLineHeight": "必须是合法行高值（数字或长度值）",
-			"cssParagraphSpacing": "必须是合法段间距（支持长度值、0、或 Nlines）",
-			"charsPerLine": "必须是正整数，或留空以禁用每行字符网格",
-			"cssColor": "必须是合法颜色值（hex/rgb/rgba/hsl/hsla）",
-			"fontWeight": "必须是 100-900 之间的百位数字",
-			"textAlign": "必须是 left/center/right/justify 之一",
-			"boolean": "必须是布尔值",
-			"enterStyle": "必须是 paragraph 或 lineBreak",
-			"missingOrInvalidField": "字段缺失或类型错误",
-			"pageDimensionsRequired": "必须提供 dimensions(width/height)",
-			"pageOrientation": "必须是 portrait 或 landscape",
-			"object": "必须是对象",
-			"paginationNumberStyle": "必须是 arabic/roman/zhHans/zhHant 之一",
-			"verticalAnchor": "必须是 top 或 bottom",
-			"horizontalAnchor": "必须是 left/center/right/outside/inside 之一",
-			"invalidExpression": "表达式非法: {expression}",
-			"convertibleCssLength": "必须是可换算为像素的长度值（仅支持 mm/cm/in/pt/px/0）",
-			"array": "必须是数组",
-			"invalidSyntaxItem": "包含非法语法项",
-			"aliasKeyEmpty": "别名键不能为空",
-			"aliasTargetString": "目标路径必须是字符串",
-			"aliasTargetFormat": "目标路径格式非法（需为点分层级路径）",
-			"aliasTargetScope": "目标路径必须在 content.* 范围内",
-			"aliasTargetUnsafe": "目标路径包含不安全字段"
-		}
 	},
 	"settingsNav": {
 		"basic": "基础",

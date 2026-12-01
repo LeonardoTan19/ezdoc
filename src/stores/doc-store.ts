@@ -31,7 +31,6 @@ attachFlushOnPageHide(throttledStorage)
 
 interface DocState {
   content: string
-  html: string
   /** 最近一次被接受的 Typst 排版 manifest（null = 尚未编译成功）。 */
   manifest: PageManifest | null
   title: string
@@ -39,7 +38,6 @@ interface DocState {
   lastSaved: string | null
 
   setContent: (content: string) => void
-  updateHtml: (html: string) => void
   /** spec §3：只接受 revision 严格大于当前值的 manifest，过期 IPC 响应直接丢弃。 */
   updateManifest: (manifest: PageManifest) => void
   setTitle: (title: string) => void
@@ -52,7 +50,6 @@ export const useDocStore = create<DocState>()(
   persist(
     (set) => ({
       content: "",
-      html: "",
       manifest: null,
       title: "",
       isDirty: false,
@@ -60,10 +57,6 @@ export const useDocStore = create<DocState>()(
 
       setContent(content) {
         set({ content, isDirty: true })
-      },
-
-      updateHtml(html) {
-        set({ html })
       },
 
       updateManifest(manifest) {
@@ -93,7 +86,6 @@ export const useDocStore = create<DocState>()(
       reset() {
         set({
           content: "",
-          html: "",
           manifest: null,
           title: "",
           isDirty: false,
@@ -104,8 +96,6 @@ export const useDocStore = create<DocState>()(
     {
       name: DOC_STORAGE_KEY,
       storage: createJSONStorage(() => throttledStorage),
-      // html 不落盘：它由 content 完全决定，重算一次即可，而持久化它等于把
-      // 每次按键的序列化量翻倍。
       partialize: (state) => ({
         content: state.content,
         title: state.title,
