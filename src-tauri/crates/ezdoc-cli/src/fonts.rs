@@ -1,4 +1,4 @@
-//! `fonts check`：规则里每组字体在本机能否命中。
+//! The `fonts check` command: whether each font group in a rule resolves locally.
 
 use ezdoc_typeset::FontStackCheck;
 
@@ -6,7 +6,7 @@ use crate::cli::FontsCheckArgs;
 use crate::error::{CliError, CliResult};
 use crate::{engine, msg, rule_ref};
 
-/// 同一字体栈常被多个层级共用：按栈合并，保留首次出现的顺序。
+/// Font stacks are often shared across headings, so group by stack in first-seen order.
 pub(crate) struct StackGroup<'a> {
     pub check: &'a FontStackCheck,
     pub paths: Vec<&'a str>,
@@ -26,12 +26,12 @@ pub(crate) fn group(checks: &[FontStackCheck]) -> Vec<StackGroup<'_>> {
     groups
 }
 
-/// 只有 serif 之类通用族的栈没有可查的具体字体，不参与检查。
+/// Stacks with only generic families such as serif have no concrete font, so they are skipped.
 pub(crate) fn has_named_fonts(check: &FontStackCheck) -> bool {
     !check.fonts.is_empty()
 }
 
-/// 整组都找不到的字体栈（去重、保序）。
+/// Font stacks whose entire group is missing, deduplicated and order-preserving.
 pub(crate) fn unavailable_stacks(checks: &[FontStackCheck]) -> Vec<&str> {
     group(checks)
         .into_iter()

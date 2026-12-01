@@ -1,19 +1,18 @@
-//! SVG 导出：`CompiledDocument` → 逐页 SVG 字符串 + 页面尺寸。
-//! 预览会话在此之上包缓存 / revision / manifest，见 `preview`。
+//! Exports a [`CompiledDocument`] to one SVG string per page plus the page size.
+//! Preview state such as caching and revisions lives in `preview`.
 
 use super::super::compiler::CompiledDocument;
 
-/// 逐页 SVG 导出结果：SVG 字符串 + 页面尺寸。
+/// One SVG string per page, with the page dimensions in points.
 pub struct SvgPages {
     pub pages: Vec<String>,
     pub page_width_pt: f64,
     pub page_height_pt: f64,
 }
 
-/// 编译产物 → 逐页 SVG。
+/// Renders every page of the document as an SVG string.
 pub fn to_svg_pages(doc: &CompiledDocument) -> SvgPages {
     let pages = doc.doc.pages();
-    // findings §3.1：PagedDocument::pages() 是方法；Page 持有 pub `frame` 字段。
     let page_width_pt = pages
         .first()
         .map(|p| p.frame.width().to_pt())

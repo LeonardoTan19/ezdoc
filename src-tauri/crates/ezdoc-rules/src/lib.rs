@@ -1,12 +1,12 @@
-//! 规则层：`RuleConfig` 定义、作者格式（YAML）读写、内置规则、值级校验。
+//! Rule layer: [`RuleConfig`] types, YAML authoring, built-in rules and value validation.
 //!
-//! 不依赖 typst——单测秒级，将来 WASM / server 只拖极小依赖树。
+//! No Typst dependency, so tests are fast and WASM/server hosts pull a small dependency tree.
 //!
-//! - `rule`：`RuleConfig` 及配套类型的 serde 定义；
-//! - `yaml`：YAML ⇄ `RuleConfig`（结构层）；
-//! - `builtin`：编译期嵌入的内置规则；
-//! - `validate`：值级校验（错误码 i18n-free，app 侧翻译）；
-//! - `schema`：字段树描述，前端设置面板据此渲染表单（不再自带一套 schema）。
+//! - `rule`: serde definitions for [`RuleConfig`] and its companion types;
+//! - `yaml`: YAML ⇄ `RuleConfig` at the structural level;
+//! - `builtin`: built-in rules embedded at compile time;
+//! - `validate`: value-level validation with i18n-free error codes;
+//! - `schema`: field tree for the frontend settings panel to render forms.
 
 pub mod builtin;
 pub mod rule;

@@ -1,16 +1,14 @@
-//! 面向用户的全部文案（中文）。
+//! All user-facing text (Chinese).
 //!
-//! i18n 预留：程序输出只经这里取文案，调用方不拼任何面向用户的字符串。以后加
-//! 语言时把这些函数换成按 locale 查表（参数化方式不变），调用方不用改。
-//! 例外：clap 的帮助文案写在 `cli.rs` 的 derive 属性里（编译期常量），加语言
-//! 时需要改为 builder API 动态设置；clap 自身的用法报错目前是英文。
+//! i18n seam: output text comes only from here and callers never assemble user-facing strings.
+//! Adding a language means a locale lookup table behind these same signatures.
+//! The exception is clap help, which lives as compile-time constants in `cli.rs`.
+//! Changing it means the builder API, and clap's own usage errors are English for now.
 
 use std::io;
 use std::path::Path;
 
 use ezdoc_typeset::{ValidationErrorCode, ValidationIssue};
-
-// ─── 通用前缀 ────────────────────────────────────────────────────────────────
 
 pub fn error_prefix() -> &'static str {
     "错误："
@@ -28,7 +26,7 @@ pub fn stdout_label() -> &'static str {
     "<标准输出>"
 }
 
-/// 常见 I/O 错误转中文；其余保留系统原文。
+/// Translates common I/O errors to Chinese and keeps the system message otherwise.
 pub fn io_error(e: &io::Error) -> String {
     match e.kind() {
         io::ErrorKind::NotFound => "文件或目录不存在".to_owned(),
@@ -41,8 +39,6 @@ pub fn io_error(e: &io::Error) -> String {
     }
 }
 
-// ─── 文件读写 ────────────────────────────────────────────────────────────────
-
 pub fn read_failed(path: &Path) -> String {
     format!("无法读取 {}", path.display())
 }
@@ -54,8 +50,6 @@ pub fn write_failed(path: &Path) -> String {
 pub fn create_dir_failed(path: &Path) -> String {
     format!("无法创建目录 {}", path.display())
 }
-
-// ─── 参数 ────────────────────────────────────────────────────────────────────
 
 pub fn stdin_needs_output() -> String {
     "从标准输入读取时，需要用 -o 指定输出文件（或 -o - 写到标准输出）".to_owned()
@@ -85,8 +79,6 @@ pub fn output_collision(output: &Path, a: &Path, b: &Path) -> String {
         output.display()
     )
 }
-
-// ─── 规则 ────────────────────────────────────────────────────────────────────
 
 pub fn rule_not_found(arg: &str) -> String {
     format!("找不到规则 {arg}：它既不是文件，也不是内置规则 id")
@@ -123,7 +115,7 @@ pub fn default_marker() -> &'static str {
     "（默认）"
 }
 
-/// 一条校验问题：`字段路径：说明`。
+/// Formats a validation issue as `path：message`.
 pub fn validation_issue(issue: &ValidationIssue) -> String {
     let param = |key: &str| {
         issue
@@ -169,8 +161,6 @@ pub fn validation_issue(issue: &ValidationIssue) -> String {
     format!("{}：{text}", issue.path)
 }
 
-// ─── 排版 ────────────────────────────────────────────────────────────────────
-
 pub fn scanning_fonts() -> String {
     "正在扫描系统字体（首次运行约需 20 秒，之后会使用缓存）…".to_owned()
 }
@@ -210,8 +200,6 @@ fn size(bytes: usize) -> String {
         format!("{:.1} MB", b / KB / KB)
     }
 }
-
-// ─── 字体检查 ────────────────────────────────────────────────────────────────
 
 pub fn font_stack_ok(stack: &str) -> String {
     format!("✓ {stack}")

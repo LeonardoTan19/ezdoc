@@ -1,10 +1,9 @@
-//! Markdown → Typst 源码：pulldown-cmark 单次 parse → 事件流改写层 →
-//! `EzdocEvent` → 自写 emitter（docs §2）。
+//! Converts Markdown to Typst source via parse, event rewrite and a hand-written emitter.
 
 pub mod emit;
 pub mod events;
 pub mod rewrite;
 pub mod sugar;
 
-// 对 crate 内保持现有表面。
+// Keeps the crate-internal surface unchanged.
 pub use emit::EmitError;

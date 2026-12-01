@@ -12,7 +12,7 @@ use std::fmt;
 pub enum PreambleError {
     Value(ValueError),
     Expression(ExprError),
-    /// 页码模板里的 `{...}` 没有闭合
+    /// The page-number template has an unclosed `{...}` placeholder.
     UnterminatedPlaceholder(String),
 }
 
@@ -42,12 +42,7 @@ impl fmt::Display for PreambleError {
 
 impl std::error::Error for PreambleError {}
 
-/// 页码模板 → Typst content 表达式序列。
-///
-/// `— {currentPage} —` → `[— ] + [#ezdoc-num-page(here().page(), "arabic")] + [ —]`
-///
-/// 占位符内是表达式，外是字面文本。必须用 `+` 连接（逗号会构造数组）；
-/// `ezdoc-num-page` 返回 `str`，占位符侧用 `[#…]` 包成 content 再拼接。
+/// Renders a page-number template as a Typst content expression joined with `+`.
 fn render_template(format: &str, style: &str) -> Result<String, PreambleError> {
     let mut parts: Vec<String> = Vec::new();
     let mut literal = String::new();
@@ -74,18 +69,17 @@ fn render_template(format: &str, style: &str) -> Result<String, PreambleError> {
     }
 
     if parts.is_empty() {
-        // 空模板：发一个空 content 块，别发空字符串（`[]` 合法，`` 不是表达式）
+        // Empty template: emit `[]`, because an empty string is not a valid expression.
         return Ok("[]".to_owned());
     }
     Ok(parts.join(" + "))
 }
 
-/// 模板里的字面文本进 Typst content 块，只需转义会破坏块结构的字符。
-/// 正文的完整转义在 TS 侧 `typst-escape.ts`（Phase 4），这里是独立的小范围。
+/// Escapes characters that would break the Typst content block.
 fn escape_bracket_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        // 反引号开 raw 块，不转义会把 content 块劈成 raw 文本
+        // A backtick opens a raw block and would split the content block.
         if matches!(
             c,
             '\\' | '`' | '[' | ']' | '#' | '$' | '*' | '_' | '@' | '<' | '>'
@@ -102,8 +96,7 @@ pub fn render_page_rule(
     pagination: &PaginationConfig,
     ctx: &LengthContext,
 ) -> Result<String, PreambleError> {
-    // landscape 时交换宽高（dimensions 存的是
-    // 纸的固有宽高，orientation 决定哪个尺寸上纸的哪一边）。
+    // Landscape swaps width and height because `dimensions` stores the paper's intrinsic size.
     let (width, height) = if page.orientation == "landscape" {
         (&page.dimensions.height.0, &page.dimensions.width.0)
     } else {
@@ -129,10 +122,7 @@ pub fn render_page_rule(
     Ok(format!("#set page({})\n", args.join(", ")))
 }
 
-/// 把两个同单位的 Typst 长度字面量（如 "35mm" / "17mm"）按 `combine` 折算成
-/// 单个字面量（如 "18mm"）。单位不一致时返回 `None`——两个长度单位不同无法
-/// 直接相减/相加出一个字面量，调用方据此回退到算式形态（`a + b` / `-(a - b)`）。
-/// 算式形态与折算形态对 Typst 等价，只是折算后更易读（brief Step 7/8 的选定形态）。
+/// Folds two same-unit lengths into one literal, returning `None` when units differ.
 fn fold_same_unit(a: &str, b: &str, combine: fn(f64, f64) -> f64) -> Option<String> {
     let (a_val, a_unit) = split_number_unit(a)?;
     let (b_val, b_unit) = split_number_unit(b)?;
@@ -161,9 +151,7 @@ fn render_foreground(
         "top" => css_length_to_typst(&page.margins.top.0, ctx)?.literal,
         _ => css_length_to_typst(&page.margins.bottom.0, ctx)?.literal,
     };
-    // offset 从版心边缘量、向下为正。
-    // top 锚点：dy = margin + offset（都向下）
-    // bottom 锚点：dy = -(margin − offset)（向上为负）
+    // The offset grows downward from the content edge, so a bottom anchor negates it.
     let dy = match vertical_anchor {
         "top" => fold_same_unit(&margin, &offset, |m, o| m + o)
             .unwrap_or_else(|| format!("{margin} + {offset}")),
@@ -173,12 +161,9 @@ fn render_foreground(
 
     let style = pagination.number_style.as_deref().unwrap_or("arabic");
 
-    // body 已是 content 序列（`[…] + [#ezdoc-num-page(…)] + […]`），故用
-    // text(…)(body) 的调用形式直接把它作为参数传进去，不再套一层 content 块。
+    // The body is already a content expression, so pass it directly as the `text(...)` argument.
     let body = render_template(&pagination.format, style)?;
-    // content 块里 `text(…)` 会被当字面文本解析（markup 没有隐式调用），`#text(…)`
-    // 才是真正的函数调用；否则字体名里的 `_`（如 `仿宋_GB2312`）会被当作强调标记，
-    // 解析成 "unclosed delimiter"（typst-syntax 0.15 实测）。
+    // `#text(...)` must be an explicit call, or underscores in font names become markup.
     let styled = format!(
         "#text(font: {}, size: {}, fill: {})[#({body})]",
         font_stack_to_typst(
@@ -190,7 +175,7 @@ fn render_foreground(
     );
 
     Ok(match pagination.position.horizontal.anchor.as_str() {
-        // inside/outside 依赖页码奇偶，只能在 context 里判
+        // inside/outside depend on page parity, which only `context` can evaluate.
         "inside" | "outside" => {
             let (odd, even) = if pagination.position.horizontal.anchor == "outside" {
                 ("right", "left")
@@ -220,7 +205,6 @@ mod tests {
     use ezdoc_rules::rule::RuleConfig;
 
     fn gb_rule() -> RuleConfig {
-        // Task 5 引入的同一份 fixture，避免手搓 RuleConfig
         let raw = include_str!("../../../../../src/engine/schema/test/rule-config-full.yaml");
         serde_yaml::from_str(raw).expect("fixture must deserialize")
     }
@@ -247,8 +231,6 @@ mod tests {
 
     #[test]
     fn landscape_swaps_width_and_height() {
-        // orientation == "landscape" 时交换宽高。
-        // fixture 的 dimensions 是 210mm×297mm，交换后 297mm×210mm。
         let rule = gb_rule();
         let mut page = rule.page.clone();
         page.orientation = "landscape".to_owned();
@@ -260,8 +242,6 @@ mod tests {
 
     #[test]
     fn bottom_page_number_offset_is_measured_from_paper_edge() {
-        // vertical.offset 从版心边缘量、向下为正；
-        // Typst place(bottom) 从纸底量。35mm 边距 − 17mm 偏移 = 18mm，向上故取负。
         let rule = gb_rule();
         let pagination = rule.pagination.expect("fixture has pagination");
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
@@ -284,15 +264,12 @@ mod tests {
         let mut pagination = rule.pagination.expect("fixture has pagination");
         pagination.position.horizontal.anchor = "outside".to_owned();
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
-        // 奇偶只能在 context 里判，故必须出现 calc.odd(here().page())
         assert!(out.contains("calc.odd(here().page())"), "{out}");
     }
 
     #[test]
     fn foreground_uses_hash_text_call() {
-        // content 块里 `text(…)` 会被当字面文本解析（markup 没有隐式调用），
-        // 且字体名 `仿宋_GB2312` 的 `_` 会被当作强调标记导致 "unclosed delimiter"。
-        // 必须发 `#text(…)` 显式调用。回归：ezdoc#4 真实编译失败。
+        // Without `#`, `text(...)` is literal markup and breaks on the font name's underscore.
         let rule = gb_rule();
         let pagination = rule.pagination.expect("fixture has pagination");
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
@@ -308,35 +285,31 @@ mod tests {
         let mut pagination = rule.pagination.expect("fixture has pagination");
         pagination.format = "— {currentPage} —".to_owned();
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
-        // 签名与 Task 9 的 #let ezdoc-num-page(n, style) 对齐：两参
+        // The call matches `#let ezdoc-num-page(n, style)` with two arguments.
         assert!(out.contains("ezdoc-num-page(here().page(), \""), "{out}");
     }
 
     #[test]
     fn backtick_in_template_is_escaped() {
-        // 反引号在 Typst 里开 raw 块，必须转义，否则字面文本会把 content 块劈开。
+        // A backtick opens a raw block and must be escaped.
         let rule = gb_rule();
         let mut pagination = rule.pagination.expect("fixture has pagination");
         pagination.format = "第`x`页 {currentPage}".to_owned();
         let out = render_page_rule(&rule.page, &pagination, &ctx()).unwrap();
         assert!(out.contains("\\`"), "{out}");
-        // 结构不被破坏：占位符仍是 content 化的函数调用
         assert!(out.contains("[#ezdoc-num-page(here().page(), "), "{out}");
     }
 
     #[test]
     fn dy_falls_back_to_algebraic_form_when_units_differ() {
-        // schema 不约束 margin 与 offset 同单位；折算（fold_same_unit）只在
-        // 同单位时适用，跨单位应回退到算式形态，且输出仍是合法 Typst。
+        // Different units fall back to the algebraic form, which is still valid Typst.
         let rule = gb_rule();
 
-        // bottom 锚点：margins.bottom = 35mm（fixture 默认），offset 换成 8pt。
         let mut bottom_pagination = rule.pagination.clone().expect("fixture has pagination");
         bottom_pagination.position.vertical.offset = ezdoc_rules::rule::CssLength("8pt".to_owned());
         let out = render_page_rule(&rule.page, &bottom_pagination, &ctx()).unwrap();
         assert!(out.contains("dy: -(35mm - 8pt)"), "{out}");
 
-        // top 锚点：margins.top = 37mm（fixture 默认），offset 同样换成 8pt。
         let mut top_pagination = rule.pagination.expect("fixture has pagination");
         top_pagination.position.vertical.anchor = "top".to_owned();
         top_pagination.position.vertical.offset = ezdoc_rules::rule::CssLength("8pt".to_owned());

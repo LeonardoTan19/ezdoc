@@ -1,4 +1,4 @@
-//! 黑盒测试：跑编译好的二进制，断言退出码与输出。
+//! Black-box tests that run the built binary and assert on exit codes and output.
 
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -19,7 +19,7 @@ fn stderr(o: &Output) -> String {
     String::from_utf8_lossy(&o.stderr).into_owned()
 }
 
-/// 每个测试一个独立临时目录（不引 tempfile 依赖）。
+/// Gives each test its own temporary directory without a tempfile dependency.
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("ezdoc-cli-test-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -68,7 +68,7 @@ fn rules_show_round_trips_through_check() {
 fn rules_check_reports_invalid_values() {
     let dir = scratch("invalid");
     let yaml = String::from_utf8(cli(&["rules", "show", "gb-t-9704"]).stdout).unwrap();
-    // 把正文的字号换成非法长度：结构仍能解析，值级校验应报错。
+    // Replace the body font size with an invalid length that still parses but fails validation.
     let line = yaml
         .lines()
         .find(|l| l.trim_start().starts_with("size:"))
@@ -92,11 +92,11 @@ fn schema_prints_the_field_tree() {
     let value: serde_json::Value =
         serde_json::from_slice(&out.stdout).expect("schema must be JSON");
     let fields = value.as_array().expect("schema must be a list");
-    // 根部字段；设置面板靠 content 的 catchall 支持自定义层级。
+    // Root field: the settings panel relies on content's catchall to support custom heading levels.
     let content = fields.iter().find(|d| d["path"] == "content").unwrap();
     assert_eq!(content["fieldType"], "object");
     assert_eq!(content["hasCatchall"], true);
-    // 与前端测试快照同源：CLI 输出就是生成 golden 的那份。
+    // Same source as the frontend snapshot: this CLI output generates the golden.
     assert!(fields.iter().any(|d| d["path"] == "page"));
 }
 
@@ -134,7 +134,7 @@ fn builds_pdf_next_to_input() {
     assert!(stderr(&out).contains("已生成"));
     let pdf = std::fs::read(dir.join("doc.pdf")).unwrap();
     assert!(pdf.starts_with(b"%PDF-"));
-    // 原子写入不留临时文件
+    // Atomic writes leave no temp files behind.
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .filter_map(|e| e.ok())

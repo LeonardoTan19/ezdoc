@@ -1,16 +1,15 @@
-//! 命令行定义。
+//! Command-line definitions.
 //!
-//! 帮助文案是中文；clap 默认的英文 `Options:`/`Usage:`/`-h` 说明都换掉了：
-//! 自带的 help/version 开关关闭后自行声明，用法行用 `override_usage`，分组标题
-//! 写在 `help_template` 里。i18n：这里的文案是 derive 属性里的编译期常量，加语言时
-//! 改为在 `main` 里用 builder API（`Command::mut_arg`/`about` 等）按 locale 覆盖。
+//! Help text is Chinese: clap's English help and version flags are disabled and declared here.
+//! `override_usage` and `help_template` replace the usage line and group headings.
+//! As compile-time derive constants they need the builder API in `main` to support another locale.
 
 use std::path::PathBuf;
 
 use clap::{ArgAction, Args, Parser, Subcommand};
 
-// clap 自动生成的分组标题带半角冒号，与中文不搭：按命令形态各写一份模板。
-/// 有子命令的命令。
+// clap's generated group headings use ASCII colons, so write one template per command shape.
+/// Commands that have subcommands.
 const GROUP: &str = "\
 {about-with-newline}
 用法：{usage}
@@ -21,7 +20,7 @@ const GROUP: &str = "\
 选项：
 {options}{after-help}";
 
-/// 有位置参数的叶子命令。
+/// Leaf commands with positional arguments.
 const LEAF_ARGS: &str = "\
 {about-with-newline}
 用法：{usage}
@@ -32,7 +31,7 @@ const LEAF_ARGS: &str = "\
 选项：
 {options}{after-help}";
 
-/// 只有选项的叶子命令。
+/// Leaf commands with only options.
 const LEAF: &str = "\
 {about-with-newline}
 用法：{usage}

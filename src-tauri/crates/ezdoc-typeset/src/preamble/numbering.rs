@@ -1,17 +1,12 @@
-//! 编号格式化：标题与页码共用同一份实现（D9 搬到 Typst counter），是编号
-//! 规则一致性的唯一保证。TS 侧 `number-format-utils.ts` 仅作表单校验，
-//! 不参与渲染。
-//!
-//! 算法在 Rust 侧用查表数组 + 索引函数落成 Typst 编号，查表上界
-//! `NUMBER_TABLE_LIMIT`，超出由 `ezdoc-num-page` 回落阿拉伯数字。
+//! Formats numbers for headings and page numbers so both follow the same style rules.
 
 use ezdoc_rules::rule::{ContentConfig, PaginationConfig, ParserConfig};
 use std::collections::BTreeSet;
 
-/// 查表上界。超出回落阿拉伯数字。
+/// Largest value stored in a lookup table; larger values fall back to Arabic numerals.
 pub const NUMBER_TABLE_LIMIT: i64 = 500;
 
-/// `heading-numbering.ts` 的哨兵值：index 等于它时该级不编号。
+/// Sentinel index meaning the level is unnumbered.
 pub const HEADING_INDEX_DISABLED_VALUE: &str = "0lines";
 
 const ROMAN_MAP: &[(i64, &str)] = &[
@@ -36,8 +31,7 @@ const ZH_HANS_UNITS: [&str; 4] = ["", "十", "百", "千"];
 const ZH_HANT_UNITS: [&str; 4] = ["", "拾", "佰", "仟"];
 const SECTION_UNITS: [&str; 4] = ["", "万", "亿", "兆"];
 
-/// 与 TS `formatByStyle` 逐值等价。入参 `i64` 恒为整数，TS 侧非有限值/
-/// 非整数的守卫无从触发；`roman` 超出 1..=3999、中文零与负数在下方处理。
+/// Formats an integer by style, falling back to Arabic numerals for unknown styles.
 pub fn format_by_style(value: i64, style: &str) -> String {
     match style {
         "roman" => to_roman(value),
@@ -62,8 +56,7 @@ fn to_roman(value: i64) -> String {
     out
 }
 
-/// 照 `number-format-utils.ts` 的 `toChinese` 逐步搬。四位一节，
-/// 节间补零，末尾去零，最后去掉前导"一十"。负数前置"负"。
+/// Renders an integer as Chinese numerals, grouping digits into four-digit sections.
 fn to_chinese(value: i64, digits: &[&str; 10], units: &[&str; 4]) -> String {
     if value == 0 {
         return digits[0].to_owned();
@@ -122,7 +115,7 @@ fn to_chinese(value: i64, digits: &[&str; 10], units: &[&str; 4]) -> String {
         need_zero_between = section.ends_with('0');
     }
 
-    // 折叠连续零、去掉尾零 —— 对应 TS 的 replace(/零+/g, "零").replace(/零$/g, "")
+    // Collapses consecutive zeros and strips a trailing zero.
     let zero = digits[0];
     let mut normalized = String::with_capacity(merged.len());
     for part in merged.split(zero) {
@@ -138,7 +131,7 @@ fn to_chinese(value: i64, digits: &[&str; 10], units: &[&str; 4]) -> String {
         return digits[0].to_owned();
     }
 
-    // "一十" → "十"，与 TS 一致（位置必须在折叠之后）
+    // Turns a leading "one ten" into "ten" after zero folding.
     let leading_one_ten = format!("{}{}", digits[1], units[1]);
     let stripped = normalized
         .strip_prefix(&leading_one_ten)
@@ -152,8 +145,7 @@ fn to_chinese(value: i64, digits: &[&str; 10], units: &[&str; 4]) -> String {
     }
 }
 
-/// 模板占位符 → numberStyle。占位符名字本身编码了风格，
-/// 例如 `{zhHansIndex}` 用 zhHans，`{arabicIndex}` 用 arabic。
+/// Maps template placeholders to numbering styles; the placeholder name encodes the style.
 const INDEX_PLACEHOLDERS: &[(&str, &str)] = &[
     ("{zhHansIndex}", "zhHans"),
     ("{zhHantIndex}", "zhHant"),
@@ -161,8 +153,7 @@ const INDEX_PLACEHOLDERS: &[(&str, &str)] = &[
     ("{arabicIndex}", "arabic"),
 ];
 
-/// 默认标题编号样式：h2/h3/h4 有默认模板；h1 与 h5+ 不编号。
-/// h3 默认 `"  {zhHansIndex}"` 带两个前导空格缩进 hack，兜底时裁剪掉。
+/// Default index template per level; h1 and h5+ are unnumbered.
 fn default_index_style(level: u8) -> Option<&'static str> {
     match level {
         2 => Some("{zhHansIndex}"),
@@ -172,9 +163,7 @@ fn default_index_style(level: u8) -> Option<&'static str> {
     }
 }
 
-/// 标题实际生效的 index 模板。解析顺序：`parser.headingStyles` 优先于
-/// `content.hN.style.index`，两者皆缺省时兜底；index 三态：缺省 → 兜底、
-/// null → 不编号、值 → 用它。h5+ 不编号。
+/// Resolves the index template: parser styles first, then heading config, then the default.
 fn effective_index<'a>(
     level: u8,
     content: &'a ContentConfig,
@@ -189,7 +178,7 @@ fn effective_index<'a>(
         2 => &content.h2,
         3 => &content.h3,
         4 => &content.h4,
-        // h5+ 不编号
+        // h5 and beyond are unnumbered.
         _ => return None,
     };
     match &item.style.index {
@@ -199,7 +188,7 @@ fn effective_index<'a>(
     }
 }
 
-/// 模板里出现的占位符 → 风格与前后字面文本。只支持单占位符模板。
+/// Splits a template into the text before and after its single placeholder, plus the style.
 fn split_template(template: &str) -> Option<(&str, &'static str, &str)> {
     for (placeholder, style) in INDEX_PLACEHOLDERS {
         if let Some(at) = template.find(placeholder) {
@@ -211,18 +200,13 @@ fn split_template(template: &str) -> Option<(&str, &'static str, &str)> {
     None
 }
 
-/// Typst 字符串字面量转义。表里全是编号文本，只可能含引号与反斜杠。
+/// Escapes a number table entry as a Typst string literal.
 fn typst_string(text: &str) -> String {
     let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{escaped}\"")
 }
 
-/// 生成 `ezdoc-num-table` / `ezdoc-num-page` / `ezdoc-num-h` 三个 Typst 函数。
-///
-/// - `ezdoc-num-table`：仅为实际引用的非 arabic 风格建表（arabic 用 `str(n)`
-///   就够，建表白占 ~4KB 序言）。
-/// - `ezdoc-num-page(n, style)`：页码查表，超限/未收录风格回落 `str(n)`。
-/// - `ezdoc-num-h(..nums)`：标题编号分派，按 `values.len()`（层级）选模板。
+/// Emits the shared numbering functions used for page numbers and heading numbers.
 pub fn render_numbering_functions<'a>(
     content: &'a ContentConfig,
     parser: &'a ParserConfig,
@@ -262,7 +246,7 @@ pub fn render_numbering_functions<'a>(
     }
     out.push_str(")\n");
 
-    // 页码与标题共用这一个函数 —— 编号规则一致性的实现点（D9）
+    // Page numbers and headings share this function so their numbering stays consistent.
     out.push_str(&format!(
         "#let ezdoc-num-page(n, style) = {{\n  \
          if style == \"arabic\" or n < 1 or n > {NUMBER_TABLE_LIMIT} {{ str(n) }}\n  \
@@ -312,12 +296,8 @@ mod tests {
         rule.pagination.as_ref().expect("fixture has pagination")
     }
 
-    // ─── 逐值对照 ────────────────────────────────────────────────────────
-
     #[test]
     fn matches_typescript_for_every_style_and_value() {
-        // spec §10：四种 numberStyle 全覆盖，逐值对照。
-        // 编号规则不一致是违标级缺陷，不是观感问题。
         let fixture = fixture();
         for (style, expected) in &fixture {
             for n in 1..=NUMBER_TABLE_LIMIT {
@@ -338,8 +318,7 @@ mod tests {
 
     #[test]
     fn values_beyond_the_table_still_format_correctly() {
-        // 查表上界只在 Typst 运行时生效（ezdoc-num-page 的守卫）；Rust 侧
-        // format_by_style 不设上界，始终给出该风格的完整文本。
+        // The table limit only applies inside Typst; the Rust formatter has no upper bound.
         assert_eq!(
             format_by_style(NUMBER_TABLE_LIMIT + 1, "zhHans"),
             "五百零一"
@@ -356,8 +335,6 @@ mod tests {
         assert_eq!(format_by_style(7, "klingon"), "7");
     }
 
-    // ─── 边界（fixture 1..500 未覆盖） ────────────────────────────────────
-
     #[test]
     fn roman_out_of_range_falls_back_to_decimal() {
         assert_eq!(format_by_style(0, "roman"), "0");
@@ -372,12 +349,10 @@ mod tests {
         assert_eq!(format_by_style(0, "zhHant"), "零");
         assert_eq!(format_by_style(-100, "zhHans"), "负一百");
         assert_eq!(format_by_style(-100, "zhHant"), "负壹佰");
-        // 大数走字符串精度，不因数值溢出截断（含 TS 的不补零怪癖：10001 → 一万一）
+        // Large values format without numeric overflow.
         assert_eq!(format_by_style(10_000, "zhHans"), "一万");
         assert_eq!(format_by_style(10_001, "zhHans"), "一万一");
     }
-
-    // ─── Typst 函数发射 ─────────────────────────────────────────────────
 
     #[test]
     fn defines_both_numbering_functions() {
@@ -391,12 +366,12 @@ mod tests {
     fn emits_lookup_tables_only_for_referenced_styles() {
         let rule = gb_rule();
         let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
-        // arabic 不需要查表（str(n) 即可），不该出现在表里
+        // Arabic uses `str(n)`, so it needs no lookup table.
         assert!(!out.contains("arabic: ("), "{out}");
-        // fixture 的 h2 用 zhHansIndex、h4 用 romanIndex —— 都该建表
+        // h2 uses zhHansIndex and h4 uses romanIndex, so both styles need tables.
         assert!(out.contains("zhHans: ("), "{out}");
         assert!(out.contains("roman: ("), "{out}");
-        // 未被任何模板引用的风格（fixture 无 zhHant）不进序言
+        // zhHant is unreferenced, so it is not emitted.
         assert!(!out.contains("zhHant: ("), "{out}");
     }
 
@@ -404,19 +379,18 @@ mod tests {
     fn dispatches_heading_templates_by_level() {
         let rule = gb_rule();
         let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
-        // Typst 的 numbering 只收一个函数，逐级模板要在函数里按层级分派
+        // Typst takes one numbering function, so levels dispatch inside it.
         assert!(out.contains("let level = values.len()"), "{out}");
         assert!(out.contains("if level == 2"), "{out}");
         assert!(out.contains("else if level == 3"), "{out}");
         assert!(out.contains("else if level == 4"), "{out}");
-        // h2 的字面后缀 "、" 进序言
+        // The h2 literal suffix appears in the preamble.
         assert!(out.contains("、"), "{out}");
     }
 
     #[test]
     fn skips_levels_whose_index_is_disabled() {
         let mut rule = gb_rule();
-        // spec §5：index 为 null 或哨兵 "0lines" 时该级不编号
         rule.content.h3.style.index = Some(Some(HEADING_INDEX_DISABLED_VALUE.to_owned()));
         rule.content.h4.style.index = Some(None);
         let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
@@ -439,22 +413,19 @@ mod tests {
 
     #[test]
     fn defaults_to_builtin_heading_style_when_index_missing() {
-        // headingStyles 与 content.index 都没有时走默认标题样式
         let mut rule = gb_rule();
         rule.parser.heading_styles = None;
         rule.content.h1.style.index = None;
         rule.content.h2.style.index = None;
         let out = render_numbering_functions(&rule.content, &rule.parser, pagination_of(&rule));
-        // h2 缺省兜底 → {zhHansIndex} 仍编号
         assert!(out.contains("if level == 2"), "{out}");
         assert!(out.contains("zhHans"), "{out}");
-        // h1 缺省不编号（getDefaultHeadingStyle(h1) == ""）
         assert!(!out.contains("if level == 1"), "{out}");
     }
 
     #[test]
     fn extra_heading_levels_beyond_h4_are_not_numbered() {
-        // h5 落在 extra catchall 里；即使给它活跃模板，也不该出现在 ezdoc-num-h
+        // h5 lives in the extra catchall and must stay out of `ezdoc-num-h`.
         let mut rule = gb_rule();
         rule.content
             .extra

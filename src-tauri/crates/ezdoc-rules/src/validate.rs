@@ -1,11 +1,9 @@
-//! `RuleConfig` 值级校验。
+//! Value-level validation for [`RuleConfig`].
 //!
-//! 错误码 i18n-free，文案由 app 侧按 `code` 翻译；issue path 稳定，
-//! 序列化后直接回传前端。
-//!
-//! 结构级错误（字段缺失、类型不对）由 serde 反序列化兜住，不在本模块产出；
-//! 枚举里保留结构级错误码是给适配层用的：serde 失败时适配层挑一个结构码
-//! 包装成同形状的 `ValidationIssue` 回传前端。
+//! Error codes are i18n-free, so the app translates them by `code`.
+//! Issue paths are stable and returned to the frontend as serialized.
+//! Structural errors such as missing fields or wrong types belong to serde, not this module.
+//! The structural codes remain so an adapter can wrap a serde failure as a [`ValidationIssue`].
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -15,9 +13,7 @@ use serde::Serialize;
 
 use super::rule::{ContentItemConfig, RuleConfig, TextFontConfig};
 
-// ─── 错误码 / issue 结构 ─────────────────────────────────────────────────────
-
-/// i18n-free 错误码，序列化成与 TS 常量相同的 SCREAMING_SNAKE_CASE 字符串。
+/// i18n-free error code serialized as a SCREAMING_SNAKE_CASE string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ValidationErrorCode {
@@ -65,7 +61,7 @@ pub struct ValidationIssue {
     pub level: IssueLevel,
     pub path: String,
     pub code: ValidationErrorCode,
-    /// 始终为空串，文案由 app 侧按 code 翻 i18n。保留字段维持传输形状。
+    /// Always empty; the app fills in localized text, and the field keeps the wire shape.
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub params: Option<BTreeMap<String, String>>,
@@ -78,8 +74,6 @@ pub struct ValidationResult {
     pub errors: Vec<String>,
     pub issues: Vec<ValidationIssue>,
 }
-
-// ─── 值模式（与 TS src/engine/patterns/ 保持逐字对应）───────────────────────
 
 static CSS_LENGTH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^0$|^-?\d+(\.\d+)?(mm|cm|in|pt|px|em|rem|%)$").unwrap());
@@ -99,7 +93,7 @@ static CSS_COLOR: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-/// 能换算成绝对长度的单位（页面尺寸/边距要求）；em/rem/% 过 CSS_LENGTH 但过不了这里。
+/// Units convertible to absolute length for page sizes and margins; `em`, `rem` and `%` fail.
 static CONVERTIBLE_LENGTH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(-?(?:\d+\.?\d*|\.\d+))(mm|cm|in|pt|px)$").unwrap());
 
@@ -113,7 +107,7 @@ static PAGINATION_EXPRESSION_BRACES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{([^{}]+)\}").unwrap());
 
 const FONT_WEIGHTS: [u16; 9] = [100, 200, 300, 400, 500, 600, 700, 800, 900];
-// 取值域同时是 schema 的枚举来源（见 `crate::schema`），故对 crate 可见。
+// The value domain also feeds the schema enums in [`crate::schema`], so it is crate-visible.
 pub(crate) const ALIGNS: [&str; 4] = ["left", "center", "right", "justify"];
 pub(crate) const ENTER_STYLES: [&str; 2] = ["paragraph", "lineBreak"];
 pub(crate) const PAGE_ORIENTATIONS: [&str; 2] = ["portrait", "landscape"];
@@ -122,8 +116,6 @@ pub(crate) const HORIZONTAL_ANCHORS: [&str; 5] = ["left", "center", "right", "ou
 pub(crate) const NUMBER_STYLES: [&str; 4] = ["arabic", "roman", "zhHans", "zhHant"];
 const UNSAFE_PATH_SEGMENTS: [&str; 3] = ["__proto__", "prototype", "constructor"];
 const LOCAL_STYLE_SCOPE_PREFIX: &str = "content.";
-
-// ─── 入口 ───────────────────────────────────────────────────────────────────
 
 pub fn validate_rule(rule: &RuleConfig) -> ValidationResult {
     let mut issues = Vec::new();
@@ -195,8 +187,6 @@ fn push_error_with_params(
     });
 }
 
-// ─── 叶子校验 ────────────────────────────────────────────────────────────────
-
 fn validate_non_empty(value: &str, path: &str, issues: &mut Vec<ValidationIssue>) {
     if value.trim().is_empty() {
         push_error(issues, path, ValidationErrorCode::NonEmptyString);
@@ -239,7 +229,7 @@ fn validate_in_set(
     }
 }
 
-/// '' 与 '0' 都是合法间距值（TS 侧 z.literal('') / z.literal(0) 分支）。
+/// Both `''` and `'0'` are valid spacing values.
 fn validate_css_paragraph_spacing(value: &str, path: &str, issues: &mut Vec<ValidationIssue>) {
     if value.is_empty() {
         return;
@@ -271,8 +261,6 @@ fn validate_fonts(fonts: &TextFontConfig, path: &str, issues: &mut Vec<Validatio
     }
 }
 
-// ─── 分节校验 ────────────────────────────────────────────────────────────────
-
 fn validate_content_item(item: &ContentItemConfig, path: &str, issues: &mut Vec<ValidationIssue>) {
     validate_fonts(&item.fonts, &format!("{path}.fonts"), issues);
 
@@ -301,7 +289,7 @@ fn validate_content_item(item: &ContentItemConfig, path: &str, issues: &mut Vec<
         &format!("{path}.paragraph.indent"),
         issues,
     );
-    // 正整数网格目标；serde 已排除非整数，剩 0 需要拦（u32 装得下 0）。
+    // Grid target must be a positive integer, so serde rejects non-integers and 0 is checked here.
     if let Some(Some(0)) = item.paragraph.chars_per_line {
         push_error(
             issues,
@@ -354,7 +342,7 @@ fn validate_pagination(rule: &RuleConfig, issues: &mut Vec<ValidationIssue>) {
     let Some(pagination) = &rule.pagination else {
         return;
     };
-    // 与 TS 一致：enabled=false 时不校验其余字段（允许半成品配置存盘）。
+    // When `enabled` is false the remaining fields are not validated, allowing drafts to be saved.
     if !pagination.enabled {
         return;
     }
@@ -473,8 +461,6 @@ fn validate_parser(rule: &RuleConfig, issues: &mut Vec<ValidationIssue>) {
     }
 }
 
-// ─── 分页格式表达式求值器 ────────────────────────────────────────────────────
-
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
     Num(f64),
@@ -504,7 +490,7 @@ fn tokenize(expression: &str) -> Option<Vec<Token>> {
                 i += 1;
             }
             let text: String = chars[start..i].iter().collect();
-            // 多个小数点等畸形数字：JS Number() 得 NaN → 整式无效，此处对齐。
+            // A malformed number like `1..2` becomes `NaN`, so the whole expression is invalid.
             let value: f64 = text.parse().ok()?;
             tokens.push(Token::Num(value));
         } else if c.is_ascii_alphabetic() || c == '_' {
@@ -521,7 +507,7 @@ fn tokenize(expression: &str) -> Option<Vec<Token>> {
     Some(tokens)
 }
 
-/// 求值即校验：能用 currentPage/totalPage=1 求出有限值的表达式才合法。
+/// Validation is evaluation: with page variables at 1, the expression must yield a finite value.
 struct ExpressionParser {
     tokens: Vec<Token>,
     pos: usize,
@@ -610,8 +596,6 @@ fn is_valid_pagination_expression(expression: &str) -> bool {
     }
     value.is_finite()
 }
-
-// ─── 测试 ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {

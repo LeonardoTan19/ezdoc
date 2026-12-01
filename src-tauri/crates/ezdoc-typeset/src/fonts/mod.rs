@@ -1,8 +1,4 @@
-//! 字体包：扫描 + 生命周期管理 + 名字查询；磁盘缓存在 `cache`。
-//!
-//! 系统字体扫描实测 ~18-27s（debug），属重操作 —— 只能扫一次且必须放后台
-//! 线程。`FontManager` 负责这个生命周期：构造立即返回，`get()` 首次调用等
-//! 扫描完成，之后直接克隆共享 `Arc<FontStore>`。
+//! Font scanning, lifecycle management and name lookup, with the disk cache in `cache`.
 
 mod cache;
 
@@ -20,24 +16,21 @@ use super::preamble::value::font_family_names;
 use cache::CachedFont;
 use ezdoc_rules::RuleConfig;
 
-/// 字体库状态。首次编译前持有后台扫描句柄；扫描完成后变成 `Ready`。
+/// Font-store state: a pending scan handle turns into `Ready` once scanning finishes.
 enum FontState {
     Pending(Option<JoinHandle<Arc<FontStore>>>),
     Ready(Arc<FontStore>),
     Failed,
 }
 
-/// 字体库生命周期管理：后台扫描 + 磁盘缓存 + 共享 `Arc<FontStore>`。
+/// Manages the font-store lifecycle: background scanning, disk caching and shared `Arc<FontStore>`.
 pub struct FontManager {
     state: Mutex<FontState>,
     font_dirs: Vec<PathBuf>,
 }
 
 impl FontManager {
-    /// 立即返回：扫描交给后台线程（同步扫描会堵住调用方，例如 Tauri 的
-    /// Builder 链，窗口根本不创建）。`cache_path` 为 Some 时启用磁盘缓存：
-    /// 首次全量扫描并写缓存，之后读缓存还原（~18-27s → 毫秒级），字体文件
-    /// 变化自动失效重扫。
+    /// Returns immediately, scanning on a background thread and using an optional disk cache.
     pub fn new(font_dirs: &[PathBuf], cache_path: Option<PathBuf>) -> Self {
         let dirs = font_dirs.to_vec();
         let scan_dirs = dirs.clone();
@@ -53,8 +46,7 @@ impl FontManager {
         }
     }
 
-    /// 确保字体库就绪，返回共享 `Arc<FontStore>`。并发调用安全：首次扫描期间
-    /// 持有 `state` 锁，其他线程等待，不会重复全量扫描。
+    /// Ensures the store is ready, returning a shared handle while the lock blocks duplicate scans.
     pub fn get(&self) -> Result<Arc<FontStore>, EngineError> {
         let mut state = self.state.lock().map_err(|_| EngineError::FontScan)?;
         match &mut *state {
@@ -66,7 +58,7 @@ impl FontManager {
                         *state = FontState::Failed;
                         EngineError::FontScan
                     })?,
-                    // 句柄已取走却没进入 Ready：上一次 join panic 过，就地重扫。
+                    // A taken handle was never Ready, so a previous join panicked; rescan in place.
                     None => Arc::new(load_font_store(&self.font_dirs)),
                 };
                 *state = FontState::Ready(store.clone());
@@ -75,13 +67,13 @@ impl FontManager {
         }
     }
 
-    /// 规则声明的字体名在本机找不找得到；复用常驻 store，不重扫。
+    /// Reports which declared font names are locally available, reusing the resident store.
     pub fn lookup(&self, names: &[String]) -> Result<Vec<FontLookup>, EngineError> {
         let store = self.get()?;
         Ok(lookup_in_book(store.book(), names))
     }
 
-    /// 规则里每个影响排版的字体栈，逐个字体名查本机是否可用。
+    /// Looks up each font name in every rule font stack that affects typesetting.
     pub fn check_rule(&self, rule: &RuleConfig) -> Result<Vec<FontStackCheck>, EngineError> {
         let store = self.get()?;
         Ok(rule_font_stacks(rule)
@@ -95,13 +87,12 @@ impl FontManager {
     }
 }
 
-/// 构建字体存储：系统兜底 + 配置目录；不加载字节，渲染时才读文件。
+/// Builds a font store from system and configured directories, loading bytes only at render time.
 pub fn load_font_store(font_dirs: &[PathBuf]) -> FontStore {
     load_font_store_with_cache(font_dirs, None)
 }
 
-/// 带磁盘缓存的构建：缓存命中直接还原（不重扫），否则全量扫描并回写。
-/// 调用方负责放后台线程（`FontManager::new` 已是）；命中时只有指纹遍历 + JSON 解析。
+/// Builds with a disk cache, restoring on a hit and otherwise scanning and writing back.
 pub fn load_font_store_with_cache(font_dirs: &[PathBuf], cache_path: Option<&Path>) -> FontStore {
     let fingerprint = cache_path.map(|_| cache::scan_sources_fingerprint(font_dirs));
     if let Some(path) = cache_path {
@@ -119,7 +110,7 @@ pub fn load_font_store_with_cache(font_dirs: &[PathBuf], cache_path: Option<&Pat
     store_from(entries)
 }
 
-/// 全量扫描：与旧实现走同一条 typst-kit 发现逻辑（fontdb），顺序保持一致。
+/// Full scan through typst-kit's fontdb discovery, preserving its order.
 fn scan_entries(font_dirs: &[PathBuf]) -> Vec<CachedFont> {
     let mut entries = Vec::new();
     for (path, info) in typst_fonts::system() {
@@ -157,7 +148,7 @@ fn store_from(entries: Vec<CachedFont>) -> FontStore {
     store
 }
 
-/// list_fonts 的返回项。避开 typst_library::text::FontInfo 撞名。
+/// Result item for font lookups, named to avoid clashing with typst's `FontInfo`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct FontLookup {
     pub name: String,
@@ -165,28 +156,26 @@ pub struct FontLookup {
     pub path: Option<String>,
 }
 
-/// 规则里一个影响排版的字体栈的检查结果。
+/// Check result for one rule font stack that affects typesetting.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FontStackCheck {
-    /// 规则字段路径，如 `content.body.fonts.cjkFamily`。
+    /// Rule field path, such as `content.body.fonts.cjkFamily`.
     pub path: String,
-    /// 原始 CSS 字体栈。
+    /// The original CSS font stack.
     pub stack: String,
-    /// 栈里每个具体字体名（已去掉 serif 等通用族）的查找结果，按优先级。
+    /// Lookup result for each concrete family in stack, generic families removed, by priority.
     pub fonts: Vec<FontLookup>,
 }
 
 impl FontStackCheck {
-    /// 实际会用到的字体：栈里第一个本机有的。`None` 表示整栈缺失，排版会回退到
-    /// Typst 的默认字体——对公文来说基本等于版式错误。
+    /// The first locally available font in the stack, or `None` when the whole stack is missing.
     pub fn resolved(&self) -> Option<&str> {
         self.fonts.iter().find(|f| f.found).map(|f| f.name.as_str())
     }
 }
 
-/// 规则里会进排版的字体栈：各内容层级与页码的拉丁/中文字体（顺序同规则）。
-/// cnQuote/cnBookTitle 目前不参与排版，不列入。
+/// Font stacks that reach typesetting: Latin and CJK fonts per content level and pagination.
 fn rule_font_stacks(rule: &RuleConfig) -> Vec<(String, String)> {
     let content = &rule.content;
     let levels = [
@@ -216,8 +205,7 @@ fn rule_font_stacks(rule: &RuleConfig) -> Vec<(String, String)> {
         .collect()
 }
 
-/// 在常驻字体书里查名字。必须复用常驻 store，全量重扫不可接受。
-/// 与 Typst 选字体一致：族名不区分大小写。
+/// Looks names up in the resident font book, matching Typst by lowercasing family names.
 pub fn lookup_in_book(book: &FontBook, names: &[String]) -> Vec<FontLookup> {
     names
         .iter()
@@ -271,7 +259,6 @@ mod tests {
 
     #[test]
     fn manager_new_does_not_block_on_scanning() {
-        // 系统字体扫描实测 ~27s，此前跑在 Tauri Builder 链上会堵住窗口创建。
         let t0 = std::time::Instant::now();
         let _manager = FontManager::new(&[], None);
         let elapsed = t0.elapsed();
@@ -283,7 +270,7 @@ mod tests {
 
     #[test]
     fn cache_roundtrip_preserves_font_book() {
-        // 端到端：一次全量扫描写缓存，二次从缓存还原，family/face 必须一致。
+        // End-to-end scan writes the cache; a second load restores identical families and faces.
         let cache =
             std::env::temp_dir().join(format!("ezdoc-font-cache-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&cache);

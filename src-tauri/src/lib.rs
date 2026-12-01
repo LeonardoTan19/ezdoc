@@ -53,15 +53,15 @@ pub fn run() {
             commands::export_pdf
         ]);
 
-    // Engine 内部是 `&self` 并发模型（Arc<FontStore> + per-request world），
-    // 放进 `Arc<Api>` 即可并发调用。构造立即返回：系统字体扫描
-    // （~18-27s debug）在后台线程跑并落磁盘缓存，之后的启动毫秒级可用。
-    // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
+    // The engine is concurrent behind `&self`, so wrapping it in `Arc<Api>` allows parallel calls.
+    // Construction returns immediately while the font scan fills a disk cache in the background.
+    // font_dirs has no configuration yet, so it is empty and system fonts are the fallback.
+    // document_dir is a process-directory placeholder.
     let engine = Arc::new(ezdoc_typeset::Engine::new(
         &[],
         std::env::current_dir().unwrap_or_default(),
     ));
-    // Api 持引擎 + 本窗口的预览会话：engine 命令与 ezdoc-page 协议共用它。
+    // Api owns the engine and this window's preview session for the engine command and protocol.
     let api = Arc::new(ezdoc_api::Api::new(engine));
 
     protocol::register_protocol(builder)

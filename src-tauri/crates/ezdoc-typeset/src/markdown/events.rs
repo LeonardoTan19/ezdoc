@@ -1,22 +1,18 @@
-//! 自有事件 IR（`EzdocEvent`）：emitter 只认识这个枚举，pulldown-cmark 的
-//! `Event` 不越过 rewrite 层。扁平 Start/End 配对，糖事件由 rewrite 产出。
+//! Internal event IR for the emitter; pulldown-cmark events never cross the rewrite layer.
 //!
-//! 设计约束：变体集合 = 现 `emit_node` 消费的节点集合 + 糖事件。规则见
-//! docs/architecture/markdown-pipeline-v2.md §5。
+//! Design constraint: the variant set equals the nodes the emitter consumes plus the sugar events.
 
-/// 行内糖元数据种类（阶段 4 首批 `==title==` / `==author==`；枚举先定义，
-/// Metadata 事件当前只在阶段 4 的 InlineSugar 产出）。
+/// Kinds of inline-sugar metadata (`==title==` and `==author==`).
 #[derive(Debug, Clone, PartialEq)]
-#[allow(dead_code)] // 阶段 4 启用，见 markdown-pipeline-v2.md 阶段 4
+#[allow(dead_code)] // Used by inline sugar once it is registered.
 pub enum MetadataKind {
     Title,
     Author,
-    /// 未知 kind（后缀兜底，非标题/作者）原样携带。
+    /// An unrecognized kind (a suffix fallback, not title or author), carried verbatim.
     Other(String),
 }
 
-/// 糖事件之外的配对标签。`Start(tag)` / `End(tag)` 一一配对；`End` 只用
-/// tag 的身份做弹栈，字段（url/columns）在 `Start` 侧携带。
+/// Paired tags other than sugar events; fields live on `Start` and `End` only matches identity.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EzdocTag {
     Paragraph,
@@ -37,7 +33,7 @@ pub enum EzdocTag {
     CodeBlock {
         lang: Option<String>,
     },
-    /// 列数由 rewrite 层在 `Start(Table)` 时数第一个 `TableRow` 的单元格填入。
+    /// Column count is filled by the rewrite layer from the first `TableRow`'s cells.
     Table {
         columns: usize,
     },
@@ -45,32 +41,30 @@ pub enum EzdocTag {
     TableCell,
 }
 
-/// 事件流。Text/Code/SoftBreak/HardBreak/Rule 是叶事件，其余成对。
+/// The event stream; text-like leaf events stand alone and the rest come in pairs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EzdocEvent {
     Start(EzdocTag),
     End(EzdocTag),
-    /// 已合并的文本；escape/soften 在 emitter 内做，这里保留原文。
+    /// Merged text, kept raw until the emitter escapes and softens it.
     Text(String),
-    /// 行内代码。
+    /// Inline code.
     Code(String),
     SoftBreak,
     HardBreak,
-    /// 分隔线。
+    /// A horizontal rule.
     Rule,
-    /// `:::descriptor` 容器开事件。rules 为空时仍发容器事件，emitter 侧只
-    /// 透传 children。
+    /// Opens a `:::descriptor` container, which the emitter renders even with an empty rule list.
     ContainerStart {
         rules: Vec<(String, String)>,
     },
     ContainerEnd,
-    /// 行内糖事件（阶段 4 首批 `==title==` 等，rewrite 产出，emitter 消费）。
-    #[allow(dead_code)] // 阶段 4 启用
+    /// An inline-sugar event produced by the rewrite layer.
+    #[allow(dead_code)] // Used by inline sugar once it is registered.
     Metadata {
         kind: MetadataKind,
         value: String,
     },
-    /// 防御性兜底：未识别的 pulldown 事件（未启用扩展不会出现）。emitter 发
-    /// `#ezdoc-unknown("…")`，同现 emit.rs 的 `variant_name` 语义。
+    /// Defensive fallback for an unrecognized pulldown event, rendered as `#ezdoc-unknown`.
     Unknown(String),
 }

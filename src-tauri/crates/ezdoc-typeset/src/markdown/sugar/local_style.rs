@@ -1,20 +1,15 @@
-//! `:::` 块容器糖：descriptor 解析（从 prescan.rs 整体搬入）+ `#let
-//! ezdoc-local` 序言定义（本方案首次真正落地，docs §7）。
-//!
-//! descriptor 语义不变：`;`/`；` 分隔多规则，每规则 `:`/`：` 切 path/value；
-//! path 解析（canonical 校验、`local_style_aliases` 别名、`content.` 补前缀、
-//! UNSAFE 段拒绝）整体沿用 prescan.rs 现有实现。
+//! The `:::` block-container sugar: descriptor parsing plus the `ezdoc-local` preamble definition.
+//! `;` or `；` separates rules, each split at its first `:` or `：` into path and value.
+//! Paths are validated, alias-resolved, prefixed with `content.`, and unsafe ones rejected.
 
 use super::{BlockSugar, RewriteError};
 use crate::markdown::events::EzdocEvent;
 use ezdoc_rules::rule::ParserConfig;
 
-/// 从 TS local-style-patterns 搬：`{__proto__, prototype, constructor}`。
-/// 比 TS 多 `..`（格式 pattern 已排除，这里更严）与空段（`content..secret` 的 `..` 语义）。
+/// Path segments that are always rejected, including `..` and prototype-pollution names.
 const UNSAFE_PATH_SEGMENT_SET: &[&str] = &["..", "constructor", "prototype", "__proto__"];
 
-/// path 是否直接 valid：
-/// `content.` 前缀、至少两段、每段 `[a-zA-Z_][\w]*`、无 unsafe 段。
+/// Returns the path if it is canonical: `content.` prefix, two or more segments and no unsafe ones.
 fn canonical_if_valid(path: &str) -> Option<String> {
     if !path.starts_with("content.") {
         return None;
@@ -41,10 +36,8 @@ fn canonical_if_valid(path: &str) -> Option<String> {
     Some(path.to_owned())
 }
 
-/// path 解析：
-/// 1. 先做安全边界：key 任一 unsafe 段（空段/`..`/UNSAFE_SET）→ Err，绝不静默跳过；
-/// 2. 直接 valid → Some；3. 别名 → target canonical；4. 含 `.` 的 key 补 `content.`。
-/// 解析全失败（safe-but-unresolvable）→ Ok(None)（静默跳过）。
+/// Resolves a descriptor key to a canonical path, rejecting unsafe segments outright.
+/// Tries the literal path, an alias, then a `content.` prefix; unresolvable keys yield `Ok(None)`.
 fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, RewriteError> {
     let key = key.trim();
     if key
@@ -69,7 +62,7 @@ fn resolve_path(key: &str, parser: &ParserConfig) -> Result<Option<String>, Rewr
     Ok(None)
 }
 
-/// value 剥单/双引号。
+/// Strips one matching pair of single or double quotes from a value.
 fn strip_quotes(value: &str) -> String {
     let v = value.trim();
     let bytes = v.as_bytes();
@@ -82,9 +75,7 @@ fn strip_quotes(value: &str) -> String {
     }
 }
 
-/// 解析 descriptor 为规则列表：
-/// `:::a: 1; b: 2` → [("content.a", "1"), ("content.b", "2")]。
-/// 按 `;`/`；` 切多规则；每规则首个 `:`/`：` 切 path/value。
+/// Parses a descriptor into rules, splitting on `;` and each rule at its first `:`.
 fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)>, RewriteError> {
     let mut rules = Vec::new();
     for segment in desc.split([';', '；']) {
@@ -92,13 +83,13 @@ fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)
         if segment.is_empty() {
             continue;
         }
-        // 无 `:`/`：` 分隔：视为无效规则静默跳过（容器结构保留，rules 可能空）。
+        // A segment without a separator is skipped, though the container itself is kept.
         let Some(sep) = segment.find([':', '：']) else {
             continue;
         };
         let key = &segment[..sep];
         let value = &segment[sep + 1..];
-        // safe-but-unresolvable → None，静默跳过该规则（容器结构保留）。
+        // Skip an unresolvable rule but still emit the container.
         if let Some(path) = resolve_path(key, parser)? {
             rules.push((path, strip_quotes(value)));
         }
@@ -106,21 +97,10 @@ fn parse_rules(desc: &str, parser: &ParserConfig) -> Result<Vec<(String, String)
     Ok(rules)
 }
 
-/// v1 的 `#let ezdoc-local` 定义（docs §7）。
-///
-/// 实现：按 path 后缀映射到 `set text` / `set par` / `set align` 的局部 scope。
-/// v1 只覆盖内置规则实际用到的 path 子集；未知 path 走 `ezdoc-unknown` 兜底
-/// （输出醒目诊断文本，不失败），对齐 docs §11「未知 path 走 ezdoc-unknown
-/// 同类兜底」的承诺。
-///
-/// 长度/数字类 value 经 `ezdoc-local-eval`（`eval`）求值转成 Typst 值。非法
-/// value（如 `garbage(`）会让 eval 在编译期报错、该文档编译失败：Typst 0.15
-/// 已移除 `try`（探针实证 `unknown variable: try`），文档内无法捕获 eval 错误。
-/// 这不是 v1 的兜底缺口 —— 文档侧承诺的只有 path 兜底，value 合法性等价于
-/// 手写 Typst 的编译期校验，非法即报错，不静默吞。
-///
-/// `ezdoc-unknown` 的定义在 preamble 层恒发（见 preamble/mod.rs），这里只保证
-/// 被引用。
+/// The `ezdoc-local` definition mapping a path suffix to a local text, paragraph or align scope.
+/// Unknown path suffixes fall back to `ezdoc-unknown`, printing a diagnostic instead of failing.
+/// Values are evaluated with `eval`; an invalid value fails compilation since Typst has no `try`.
+/// `ezdoc-unknown` itself is always defined in the preamble; this constant only references it.
 const EZDOC_LOCAL_DEFINITION: &str = r#"#let ezdoc-local-eval(value) = eval(value)
 #let ezdoc-local(path, value, body) = {
   if path.ends-with("paragraph.indent") {
@@ -165,8 +145,7 @@ const EZDOC_LOCAL_DEFINITION: &str = r#"#let ezdoc-local-eval(value) = eval(valu
 }
 "#;
 
-/// `:::` 块容器糖。v1 唯一块糖，兜底全收：任何非空 descriptor 都走
-/// `parse_rules`，不归本糖管的「其他块糖」形态 v1 不存在。
+/// The `:::` block-container sugar: the only block sugar, accepting every non-empty descriptor.
 pub struct LocalStyleSugar;
 
 impl BlockSugar for LocalStyleSugar {
@@ -175,7 +154,7 @@ impl BlockSugar for LocalStyleSugar {
         desc: &str,
         parser: &ParserConfig,
     ) -> Result<Option<EzdocEvent>, RewriteError> {
-        // rules 为空（safe-but-unresolvable）仍发容器事件，emitter 侧只透传 children。
+        // Emit the container even when its rule list is empty; the emitter passes children through.
         let rules = parse_rules(desc, parser)?;
         Ok(Some(EzdocEvent::ContainerStart { rules }))
     }
@@ -217,7 +196,7 @@ mod tests {
 
     #[test]
     fn multiple_semicolon_separated_rules() {
-        // `;` 与全角 `；` 都能分隔多规则。
+        // Both `;` and full-width `；` separate rules.
         let out = rules("content.a: 1; content.b: 2；content.c: 3");
         assert_eq!(out.len(), 3);
         assert_eq!(out[0], ("content.a".to_owned(), "1".to_owned()));
@@ -249,14 +228,13 @@ mod tests {
 
     #[test]
     fn unresolvable_descriptor_is_skipped() {
-        // safe-but-unresolvable（单段、无别名、无 `content.` 前缀）→ 规则静默跳过。
+        // A single unresolvable segment is silently skipped.
         assert!(rules("justword: 1").is_empty());
     }
 
     #[test]
     fn unsafe_path_segment_is_rejected() {
-        // descriptor 解析阶段的硬失败：unsafe 段（`..` 空段 / `__proto__` 等）→
-        // Err(InvalidDescriptor)，安全语义不降级（docs §6.4）。
+        // An unsafe segment is a hard failure, so parsing returns `InvalidDescriptor`.
         for bad in [
             "content..secret: 1",
             "content.__proto__.x: 1",
@@ -281,7 +259,7 @@ mod tests {
 
     #[test]
     fn rule_without_separator_is_skipped() {
-        // 无 `:`/`：` 分隔：视为无效规则静默跳过（容器结构保留）。
+        // A rule with no separator is skipped.
         assert_eq!(
             rules("content.a: 1; justtext"),
             vec![("content.a".to_owned(), "1".to_owned())]

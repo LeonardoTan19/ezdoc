@@ -1,7 +1,8 @@
-//! `schema`：输出规则字段树（JSON）。
+//! The `schema` command prints the rule field tree as JSON.
 //!
-//! 前端设置面板运行时经引擎协议拿这份结构，测试用的 golden 也由它生成：
-//! `ezdoc-cli schema > src/engine/schema/test/rule-schema.json`。
+//! The settings panel fetches this structure through the engine protocol at runtime.
+//! The same output generates the frontend test golden:
+//! `ezdoc-cli schema > src/engine/schema/test/rule-schema.json`
 
 use crate::error::{CliError, CliResult};
 use crate::msg;

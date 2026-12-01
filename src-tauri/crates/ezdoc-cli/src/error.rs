@@ -1,18 +1,18 @@
-//! CLI 错误：一句话说明 + 若干条原因/明细，带退出码类别。
+//! CLI error carrying a one-line message, detail lines and an exit-code class.
 
 use std::io;
 use std::process::ExitCode;
 
 use crate::msg;
 
-/// 退出码。2 与 clap 的用法错误一致。
+/// Exit codes; 2 matches clap's usage errors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitKind {
-    /// 规则无效、排版失败、字体缺失等「内容」问题。
+    /// Content problems such as an invalid rule, a failed compile or missing fonts.
     Failure = 1,
-    /// 参数组合不对。
+    /// A bad combination of arguments.
     Usage = 2,
-    /// 读写文件失败。
+    /// A failure reading or writing a file.
     Io = 3,
 }
 
@@ -53,7 +53,7 @@ impl CliError {
         self
     }
 
-    /// 写到 stderr：`错误：说明`，明细逐行缩进。
+    /// Writes the prefix and message to stderr, with each detail line indented.
     pub fn report(&self) {
         eprintln!("{}{}", msg::error_prefix(), self.message);
         for detail in &self.details {

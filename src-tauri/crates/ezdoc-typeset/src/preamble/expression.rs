@@ -1,5 +1,4 @@
-//! 页码模板里的四则运算表达式 → Typst 表达式。安全边界（spec §9）自行
-//! tokenize，只放行四个已知标识符；TS 侧宽松正则仅作表单即时反馈，不作为边界。
+//! Compiles page-number template arithmetic into Typst, admitting only four known identifiers.
 
 use std::fmt;
 
@@ -103,7 +102,7 @@ mod tests {
 
     #[test]
     fn passes_arithmetic_through_to_typst() {
-        // Typst 的表达式文法是这个小文法的超集，四则运算直接透传即可
+        // Typst's expression grammar is a superset, so arithmetic passes through unchanged.
         assert_eq!(
             compile_page_expression("currentPage + 1").unwrap(),
             "here().page() + 1"
@@ -116,8 +115,6 @@ mod tests {
 
     #[test]
     fn rejects_every_other_identifier() {
-        // spec §9：现有正则放行任意字母，read/sys 这类标识符能过。
-        // 它没被利用只因为不放引号 —— 那是巧合而非设计。
         for input in [
             "read",
             "sys",

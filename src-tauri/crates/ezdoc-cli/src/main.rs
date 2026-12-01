@@ -1,7 +1,7 @@
-//! ezdoc 命令行：按排版规则把 Markdown 排成 PDF。
+//! Command-line entry point that typesets Markdown into PDF following a rule.
 //!
-//! 约定：结果（PDF、YAML、列表）写 stdout，进度/警告/错误写 stderr；退出码见
-//! [`error::ExitKind`]。面向用户的文案集中在 [`msg`]。
+//! Results (PDF, YAML, lists) go to stdout and progress, warnings and errors to stderr.
+//! Exit codes follow [`error::ExitKind`], and all user-facing text comes from [`msg`].
 
 mod build;
 mod cli;

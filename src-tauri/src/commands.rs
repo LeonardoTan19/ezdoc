@@ -1,7 +1,7 @@
-//! Tauri 传输层：只把 IPC 接到 `ezdoc_api::Api` 上。
+//! Tauri transport layer that only wires IPC to `ezdoc_api::Api`.
 //!
-//! 引擎能力全部经 `engine` 一个命令分发（协议见 `ezdoc-api`），新增能力不改
-//! 这里。留在本文件的只有桌面特有的 I/O：导出 PDF 时按用户选的路径落盘。
+//! Engine capabilities all dispatch through one `engine` command, so new ones skip this file.
+//! Only desktop-specific I/O stays here, such as writing an exported PDF to the user-chosen path.
 
 use std::sync::Arc;
 
@@ -9,13 +9,13 @@ use ezdoc_api::{Api, ApiError};
 use ezdoc_typeset::RuleConfig;
 use serde_json::Value;
 
-/// 引擎请求分发：`{ method, params }` → 结果 JSON 或 `ApiError`。
+/// Dispatches `{ method, params }` to a result JSON or `ApiError`.
 #[tauri::command]
 pub fn engine(api: tauri::State<Arc<Api>>, request: Value) -> Result<Value, ApiError> {
     api.call_json(request)
 }
 
-/// 导出 PDF 并写到 `output_path`（桌面保存对话框给的路径）。字节不过 IPC。
+/// Exports a PDF to `output_path` from the desktop save dialog, keeping bytes out of IPC.
 #[tauri::command]
 pub fn export_pdf(
     api: tauri::State<Arc<Api>>,

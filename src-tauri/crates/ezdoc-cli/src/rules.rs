@@ -1,4 +1,4 @@
-//! `rules`：列出、导出、校验规则。结果写 stdout，便于重定向。
+//! The `rules` command lists, exports and validates rules, writing results to stdout.
 
 use ezdoc_typeset::{builtin_rules, rule_to_yaml};
 

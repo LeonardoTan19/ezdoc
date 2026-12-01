@@ -1,16 +1,13 @@
 // src-tauri/crates/ezdoc-rules/src/rule.rs
 //
-// `RuleConfig` 的手写 serde 定义：需要保留字段的缺省 / null / 值三态语义，
-// 见下方 `deserialize_present`。
+// Hand-written serde definitions for `RuleConfig`; `deserialize_present` keeps three states.
 
 use indexmap::IndexMap;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt;
 
-/// Zod 的 `.nullable().optional()` 与 JSON 一样有缺省 / `null` / 值三态，plain
-/// `Option<T>` 会把前两者都收成 `None` 而丢信息。用 `Option<Option<T>>`
-/// 保留三态，并强制"字段出现即包一层 Some"（serde 默认遇 `null` 会拍扁）。
+/// Wraps every present field in `Some`, keeping missing/`null`/value apart as `Option<Option<T>>`.
 fn deserialize_present<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     T: Deserialize<'de>,
@@ -19,16 +16,15 @@ where
     Deserialize::deserialize(deserializer).map(Some)
 }
 
-/// CSS 长度。Zod 侧是 `z.union([z.literal(0), z.string().regex(...)])`，
-/// 所以 JSON 里既可能是数字 0 也可能是 "16pt"。统一收成字符串。
+/// CSS length stored as a string, since JSON may carry the number `0` or a value like `16pt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CssLength(pub String);
 
-/// 段落间距。Zod 侧另允许 "" 与 "Nlines"，同样收成字符串。
+/// Paragraph spacing stored as a string, also accepting `""` and `"Nlines"`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CssParagraphSpacing(pub String);
 
-/// 两个 newtype 的反序列化逻辑相同（接受字符串或数字），用宏避免重复。
+/// Implements identical string-or-number deserialization for both newtypes, avoiding duplication.
 macro_rules! string_or_number {
     ($name:ident, $expecting:literal) => {
         impl<'de> Deserialize<'de> for $name {
@@ -67,8 +63,6 @@ string_or_number!(
     "a spacing string, an empty string, or the number 0"
 );
 
-// ─── Content ────────────────────────────────────────────────────────────────
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextFontConfig {
@@ -93,9 +87,7 @@ pub struct TextStyleConfig {
     pub size: CssLength,
     pub weight: u16,
     pub colors: TextStyleColors,
-    /// 标题编号模板。Zod: `z.string().nullable().optional()`。三态：缺省 /
-    /// `null`（显式不编号）/ 值。`哨兵值 "0lines"`（parser 侧沿用同一套语义）
-    /// 也表示该级不编号，但那是字符串值，不是这里的 None（见 spec §5 第 2 条）。
+    /// Heading number template; `null` and the `"0lines"` sentinel both suppress numbering.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -118,9 +110,7 @@ pub struct ParagraphConfig {
     pub align: String,
     pub indent: CssLength,
     pub spacing: ParagraphSpacingConfig,
-    /// Zod: `z.number().int().positive().nullable().optional()`。同 `index`
-    /// 的三态问题：`null`（显式自然换行）与缺省（未设置）在 JSON 里不同，
-    /// 用 `Option<Option<u32>>` 保留区分。是整数不是浮点。
+    /// Characters per line; `null` requests natural wrapping while absent means unset.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -137,7 +127,7 @@ pub struct ContentItemConfig {
     pub paragraph: ParagraphConfig,
 }
 
-/// body + h1–h4 必需，其余标题层级落进 extra。
+/// Body and h1–h4 are required headings; any other heading level lands in `extra`.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ContentConfig {
     pub body: ContentItemConfig,
@@ -145,12 +135,10 @@ pub struct ContentConfig {
     pub h2: ContentItemConfig,
     pub h3: ContentItemConfig,
     pub h4: ContentItemConfig,
-    /// IndexMap 保留作者书写顺序：序列化回 YAML/JSON 时层级不被按字母重排。
+    /// `IndexMap` keeps author order so levels are not alphabetized when serializing back.
     #[serde(flatten)]
     pub extra: IndexMap<String, ContentItemConfig>,
 }
-
-// ─── Page ───────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -177,8 +165,6 @@ pub struct PageConfig {
     pub margins: PageMargins,
 }
 
-// ─── Pagination ─────────────────────────────────────────────────────────────
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaginationStyleColors {
@@ -194,9 +180,7 @@ pub struct PaginationStyleConfig {
     pub colors: PaginationStyleColors,
 }
 
-/// vertical 与 horizontal 共用：Zod 侧是两个匿名内联对象，字段名与形状完全
-/// 相同（anchor + offset），合成一个类型不改变 JSON 形状。取值域不同
-/// （垂直只有 top/bottom，水平有五个），差异在 Task 7 用时判别。
+/// Shared by vertical and horizontal pagination anchors, which differ only in allowed values.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaginationAnchor {
@@ -222,8 +206,6 @@ pub struct PaginationConfig {
     pub position: PaginationPositionConfig,
 }
 
-// ─── Parser / editor / preview / autosave ──────────────────────────────────
-
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParserConfig {
@@ -241,7 +223,7 @@ pub struct ParserConfig {
     pub disabled_syntax: Vec<String>,
     #[serde(default)]
     pub local_style_aliases: IndexMap<String, String>,
-    /// 存在时覆盖同级的 content.hN.style.index（见 spec §5 第 2 条）
+    /// When present, overrides `content.hN.style.index` for matching heading levels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heading_styles: Option<IndexMap<String, String>>,
 }
@@ -276,8 +258,6 @@ pub struct AutoSaveConfig {
     #[serde(default = "default_auto_save_interval")]
     pub interval: u64,
 }
-
-// ─── Root ───────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -325,19 +305,18 @@ fn default_auto_save_interval() -> u64 {
 mod tests {
     use super::*;
 
-    /// fixture 与 TS 侧共用，路径相对 src-tauri/
+    /// Fixture shared with the TS side; the path is relative to `src-tauri/`.
     const FULL: &str = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
 
     #[test]
     fn full_fixture_round_trips_without_loss() {
-        // YAML 解析进 serde_json::Value：数据模型一致，round-trip 比较仍在值级进行。
+        // Parse into `serde_json::Value` so the round-trip comparison stays at the value level.
         let original: serde_json::Value =
             serde_yaml::from_str(FULL).expect("fixture must be valid YAML");
         let typed: RuleConfig = serde_json::from_value(original.clone())
             .expect("fixture must deserialize into RuleConfig");
         let round_tripped = serde_json::to_value(&typed).expect("RuleConfig must serialize");
-        // 不等即意味着字段漂移：Rust 少字段则被丢掉，多字段则凭空多出。
-        // 断言前先看 diff 里缺的是哪条路径。
+        // A mismatch means field drift: check the diff for which paths are missing or extra.
         assert_eq!(original, round_tripped);
     }
 
@@ -352,7 +331,7 @@ mod tests {
 
     #[test]
     fn css_length_accepts_bare_zero_number() {
-        // Zod 的 z.literal(0) 分支：YAML/JSON 里写裸数字 0 而非 "0"
+        // Covers the bare-number branch: YAML/JSON may write `0` instead of `"0"`.
         let parsed: CssLength = serde_json::from_str("0").unwrap();
         assert_eq!(parsed, CssLength("0".to_owned()));
     }
@@ -363,9 +342,7 @@ mod tests {
         assert_eq!(parsed, CssParagraphSpacing(String::new()));
     }
 
-    /// 共享 fixture 按 Step 3 的约束不含 null（round-trip 值级相等的前提），
-    /// 所以 null 状态的三态区分要单独测：缺省 / null / 值必须各自 round-trip
-    /// 保真，不能被 serde 拍扁成同一种。
+    /// The shared fixture omits `null`, so the three states need a dedicated round-trip test.
     #[test]
     fn nullable_optional_index_distinguishes_missing_null_and_value() {
         let missing: TextStyleConfig = serde_json::from_str(

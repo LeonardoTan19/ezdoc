@@ -1,4 +1,4 @@
-//! `build`：Markdown → PDF。
+//! The `build` command: Markdown to PDF.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, IsTerminal, Read, Write};
@@ -36,7 +36,7 @@ impl Source {
         }
     }
 
-    /// 相对路径资源（图片等）按输入文件所在目录解析。
+    /// Resolves relative-path assets such as images against the input file's directory.
     fn document_dir(&self) -> PathBuf {
         match self {
             Source::File(p) => match p.parent() {
@@ -65,11 +65,10 @@ fn pdf_name(input: &Path) -> PathBuf {
     PathBuf::from(input.file_stem().unwrap_or(input.as_os_str())).with_extension("pdf")
 }
 
-/// 输入 + `-o` → 每个输入写到哪里。纯参数推导，不碰文件内容。
+/// Maps inputs plus `-o` to one output each, purely from arguments without touching file contents.
 ///
-/// - 单个输入：`-o` 缺省为同目录同名 `.pdf`；`-o -` 为标准输出；`-o` 是已有
-///   目录时写到目录里。
-/// - 多个输入：`-o` 是输出目录（不存在会创建），缺省各自写在输入旁边。
+/// A single input writes beside itself by default, to stdout for `-o -`, or into a directory.
+/// Multiple inputs treat `-o` as an output directory that is created if missing.
 pub fn plan(inputs: &[PathBuf], output: Option<&Path>) -> CliResult<Vec<Job>> {
     let has_stdin = inputs.iter().any(|p| is_dash(p));
     if has_stdin && inputs.len() > 1 {
@@ -123,7 +122,7 @@ pub fn run(args: BuildArgs) -> CliResult {
         return Err(CliError::usage(msg::refuse_tty_output()));
     }
 
-    // 先读完输入、校验规则：路径或规则写错时立刻报错，不必先等字体扫描。
+    // Read inputs and validate the rule first so a bad path or rule fails before the font scan.
     let documents = jobs
         .into_iter()
         .map(|job| read_source(&job.source).map(|markdown| (job, markdown)))
@@ -208,15 +207,14 @@ fn build_one(
     Ok(())
 }
 
-/// 字体栈里每个本机没有的名字 Typst 都会警告一次，而按栈回退是正常行为
-/// （公文规则会同时列 Windows/macOS 的字体名）。逐条报只是噪音：这类警告
-/// 丢掉，改为开工前按整栈检查一次（[`warn_unavailable_fonts`]）。
+/// A stack missing several local font names would warn once per name.
+/// Stack fallback is normal, so these are dropped in favor of [`warn_unavailable_fonts`].
 fn is_font_fallback(message: &str) -> bool {
     message.starts_with("unknown font family")
 }
 
-/// 整组字体本机都没有时，排版会落到 Typst 默认字体，版式基本不对：按栈各报
-/// 一次。检查本身失败不影响排版，静默跳过。
+/// A font stack missing locally makes Typst fall back to its default and breaks the layout.
+/// Report each such stack once, and skip silently if the check itself fails.
 fn warn_unavailable_fonts(engine: &Engine, rule: &RuleConfig) {
     let Ok(checks) = engine.check_rule_fonts(rule) else {
         return;
@@ -254,8 +252,8 @@ fn write_sink(sink: &Sink, bytes: &[u8]) -> CliResult {
     }
 }
 
-/// 先写同目录临时文件再改名：排版或写盘中途失败不会留下半截 PDF，也不会
-/// 毁掉上一次的成功产物。
+/// Writes a temp file beside the destination and then renames it.
+/// A failed write therefore leaves no partial PDF and never damages the previous output.
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,

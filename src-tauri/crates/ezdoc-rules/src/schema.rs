@@ -1,16 +1,12 @@
-//! 规则的结构描述：字段树，供前端设置面板渲染表单。
+//! Structural description of a rule as a field tree for the frontend settings form.
 //!
-//! 前端不再维护第二份 schema（原来是一套 Zod 定义 + 对 Zod 内部 API 的遍历），
-//! 结构由这里唯一提供。描述是手写的：`RuleConfig` 的字段语义（哪些可省略、
-//! 默认值、枚举取值、content 的额外层级）是 serde 表达不出来的。两个测试把
-//! 这份手写描述钉死在 `RuleConfig` 上：
+//! Hand-written since serde cannot express optionality, defaults, enums or extra levels.
+//! Two tests pin it to `RuleConfig`:
 //!
-//! - [`tests::leaf_paths_match_golden`]：叶子路径与 `rule-config-paths.json`
-//!   完全一致（该文件同时是前后端共用的 golden）；
-//! - [`tests::every_leaf_path_exists_in_the_model`]：每条路径都能在真实规则里
-//!   取到值，防止描述里写出模型没有的字段。
+//! - [`tests::leaf_paths_match_golden`]: leaf paths match the frontend's `rule-config-paths.json`.
+//! - [`tests::every_leaf_path_exists_in_the_model`]: every path resolves in a real rule.
 //!
-//! 改了 `RuleConfig` 就要同步改这里，否则上面的测试会挂。
+//! Changing `RuleConfig` requires updating this description or those tests fail.
 
 use serde::Serialize;
 
@@ -18,7 +14,7 @@ use crate::validate::{
     ALIGNS, ENTER_STYLES, HORIZONTAL_ANCHORS, NUMBER_STYLES, PAGE_ORIENTATIONS, VERTICAL_ANCHORS,
 };
 
-/// 叶子字段的控件类型。前端按它选输入控件；`object` 之外都是叶子。
+/// Control type for a leaf field; everything except `object` is a leaf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SchemaFieldType {
@@ -26,11 +22,11 @@ pub enum SchemaFieldType {
     Number,
     Boolean,
     Enum,
-    /// CSS 长度：`0` 或 `16pt` 这类带单位的字符串。
+    /// CSS length: `0` or a unit-bearing string such as `16pt`.
     CssLength,
-    /// CSS 颜色：hex / rgb / hsl。
+    /// CSS color: hex, `rgb` or `hsl`.
     CssColor,
-    /// 字重：100–900 的百位整数。
+    /// Font weight: one of the hundreds from 100 to 900.
     FontWeight,
     Object,
     Array,
@@ -38,13 +34,13 @@ pub enum SchemaFieldType {
     Unknown,
 }
 
-/// 一个字段（或一组字段）的描述。`path` 是点分的绝对模型路径。
+/// Description of one field or group of fields; `path` is the dotted absolute model path.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaFieldDescriptor {
     pub path: String,
     pub field_type: SchemaFieldType,
-    /// 模型里可以省略即为 false（可选字段或带默认值）。
+    /// False when the model may omit this field, either optional or defaulted.
     pub required: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_value: Option<serde_json::Value>,
@@ -52,7 +48,7 @@ pub struct SchemaFieldDescriptor {
     pub enum_values: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub children: Option<Vec<SchemaFieldDescriptor>>,
-    /// `content` 允许任意标题层级：未知键按 [`Self::catchall_descriptor`] 解析。
+    /// Whether `content` accepts arbitrary heading levels, parsed by [`Self::catchall_descriptor`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_catchall: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,7 +92,7 @@ impl SchemaFieldDescriptor {
         self
     }
 
-    /// 把 `content` 的额外层级挂成模板；模板用相对路径，前端展开时补前缀。
+    /// Attaches the template for extra `content` levels; the frontend adds the level prefix.
     fn catchall(mut self, template: SchemaFieldDescriptor) -> Self {
         self.has_catchall = Some(true);
         self.catchall_descriptor = Some(Box::new(template));
@@ -104,7 +100,7 @@ impl SchemaFieldDescriptor {
     }
 }
 
-/// 拼子字段路径；`parent` 为空时就是相对路径（catchall 模板用）。
+/// Joins a child field path; an empty `parent` yields a relative path for catchall templates.
 fn at(parent: &str, name: &str) -> String {
     if parent.is_empty() {
         name.to_owned()
@@ -113,7 +109,7 @@ fn at(parent: &str, name: &str) -> String {
     }
 }
 
-// 控件类型别名，让下面的树读起来接近规则本身。
+// Control-type aliases that keep the tree below close to the rule itself.
 fn string(path: &str) -> SchemaFieldDescriptor {
     SchemaFieldDescriptor::new(path, SchemaFieldType::String)
 }
@@ -142,7 +138,7 @@ fn font_weight(path: &str) -> SchemaFieldDescriptor {
     SchemaFieldDescriptor::new(path, SchemaFieldType::FontWeight).choices(&FONT_WEIGHTS)
 }
 
-/// 字重 100–900。前端渲染成数字输入，`choices` 只是给调用方查值域用。
+/// Font weights 100–900; the frontend renders a number input and `choices` only exposes the domain.
 const FONT_WEIGHTS: [&str; 9] = [
     "100", "200", "300", "400", "500", "600", "700", "800", "900",
 ];
@@ -159,8 +155,7 @@ fn font_config(path: &str) -> SchemaFieldDescriptor {
     )
 }
 
-/// `content.body` / `h1`–`h4` 以及自定义层级的形状。`path` 为空时为 catchall
-/// 模板，字段路径随之变成相对路径。
+/// Shape of body and heading items; an empty `path` marks the catchall template.
 fn content_item(path: &str) -> SchemaFieldDescriptor {
     object(
         path,
@@ -178,7 +173,7 @@ fn content_item(path: &str) -> SchemaFieldDescriptor {
                             css_color(&at(path, "style.colors.background")),
                         ],
                     ),
-                    // null（显式不编号）也是合法值，所以是可选的字符串。
+                    // `null` suppresses numbering explicitly, so the field is an optional string.
                     string(&at(path, "style.index")).optional(),
                 ],
             ),
@@ -202,8 +197,7 @@ fn content_item(path: &str) -> SchemaFieldDescriptor {
     )
 }
 
-/// 根部的字段树（不含根节点本身），可直接交给设置面板遍历。
-/// 顺序即设置面板的字段顺序。
+/// Field tree from the root, excluding the root node, in the settings panel's field order.
 pub fn rule_schema() -> Vec<SchemaFieldDescriptor> {
     vec![
         string("name"),
@@ -332,13 +326,13 @@ mod tests {
     use crate::builtin::builtin_rules;
     use crate::rule::RuleConfig;
 
-    /// 前后端共用的 golden：叶子路径（非 object）的排序列表。
+    /// Golden shared with the frontend: the sorted list of leaf (non-object) paths.
     const GOLDEN: &str = include_str!("../../../../src/engine/schema/test/rule-config-paths.json");
-    /// 前端测试用的字段树快照（由 `ezdoc-cli schema` 生成）。
+    /// Field-tree snapshot for frontend tests, generated by `ezdoc-cli schema`.
     const SCHEMA_GOLDEN: &str = include_str!("../../../../src/engine/schema/test/rule-schema.json");
     const FULL: &str = include_str!("../../../../src/engine/schema/test/rule-config-full.yaml");
 
-    /// 深度优先收集路径；`leaves_only` 为假时连 object 一起收。
+    /// Collects paths depth-first; when `leaves_only` is false, objects are included too.
     fn collect(nodes: &[SchemaFieldDescriptor], leaves_only: bool, out: &mut Vec<String>) {
         for node in nodes {
             let is_object = node.field_type == SchemaFieldType::Object;
@@ -385,8 +379,7 @@ mod tests {
     #[test]
     fn leaf_paths_match_golden() {
         let golden: Vec<String> = serde_json::from_str(GOLDEN).expect("golden must be JSON");
-        // 失败说明描述与 golden 有一边忘了改：改 `RuleConfig` 时同步改
-        // `rule_schema()` 与这份清单。
+        // A failure means the description and golden drifted; update `rule_schema()` and the list.
         assert_eq!(leaf_paths(), golden);
     }
 
@@ -395,14 +388,14 @@ mod tests {
         let committed: serde_json::Value =
             serde_json::from_str(SCHEMA_GOLDEN).expect("fixture must be JSON");
         let actual = serde_json::to_value(rule_schema()).unwrap();
-        // 失败时重新生成：
+        // Regenerate on failure:
         //   cargo run -p ezdoc-cli -- schema > src/engine/schema/test/rule-schema.json
         assert_eq!(actual, committed);
     }
 
     #[test]
     fn every_leaf_path_exists_in_the_model() {
-        // 完整 fixture 的每个叶子都有非 null 值，所以取不到就是描述写错了。
+        // Every leaf is non-null in the full fixture, so a miss means a wrong path.
         let rule: RuleConfig = serde_yaml::from_str(FULL).unwrap();
         let value = serde_json::to_value(&rule).unwrap();
         for path in leaf_paths() {
@@ -414,7 +407,7 @@ mod tests {
 
     #[test]
     fn required_leaves_are_present_in_builtin_rules() {
-        // 内置规则是用户真正会加载的输入：必填叶子缺值，表单就会渲染出空控件。
+        // Built-in rules are real user input: a missing required leaf renders an empty control.
         for builtin in builtin_rules() {
             let value = serde_json::to_value(&builtin.rule).unwrap();
             for path in required_paths() {
@@ -433,7 +426,7 @@ mod tests {
             .unwrap();
         assert_eq!(content.has_catchall, Some(true));
         let template = content.catchall_descriptor.unwrap();
-        // 模板路径不带 `content.` 前缀：前端按实际层级键展开。
+        // The template path omits the `content.` prefix; the frontend expands by level key.
         assert_eq!(template.path, "");
         let mut paths = Vec::new();
         collect(std::slice::from_ref(&template), true, &mut paths);
@@ -478,7 +471,7 @@ mod tests {
             page["children"][0]["defaultValue"],
             serde_json::json!("portrait")
         );
-        // 有默认值的字段可以省略。
+        // A field with a default value may be omitted.
         assert_eq!(page["children"][0]["required"], false);
     }
 }

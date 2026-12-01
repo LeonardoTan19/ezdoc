@@ -68,5 +68,6 @@ Tauri shell (`src-tauri/src/`) is transport only:
 ## Conventions
 
 - `@/` aliases `src/`. Use hugeicons; shadcn/ui lives in `src/components/ui/`.
-- Rust typesetting comments are Chinese; commits use an `engine` scope (`fix(engine): …`, `feat(engine): …`).
+- Rust comments: English, one sentence, ≤100 columns; details go in tests. `///` gets `# Errors` / `# Panics` where relevant. Reference: `preamble/content.rs`. Chinese user-facing text in `ezdoc-cli` stays Chinese.
+- Commits use an `engine` scope (`fix(engine): …`, `feat(engine): …`).
 - `cargo fmt --check` has widespread pre-existing drift — only avoid adding NEW drift.

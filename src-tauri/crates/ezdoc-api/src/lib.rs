@@ -1,12 +1,12 @@
-//! 宿主无关的引擎协议：一个请求枚举 + 一个分发入口 + 统一错误形状。
+//! Host-agnostic engine protocol: one request enum, one dispatch entry and one error shape.
 //!
-//! 桌面（Tauri command）与 Web（WASM 导出）都只做「收 JSON → `Api::call_json`
-//! → 回 JSON」，新增引擎能力只改这里（加一个 `Request` 变体 + 一个分支），
-//! 宿主外壳不动。CLI 不走这层：它在 Rust 里直接用 `ezdoc_typeset` 的类型化 API。
+//! Tauri and web hosts only receive JSON, call [`Api::call_json`] and return JSON.
+//! A new capability is one `Request` variant and one match arm, with no host-shell change.
+//! The CLI bypasses this layer and calls the typed `ezdoc_typeset` API directly.
 //!
-//! 不进 `Request` 的两类能力以类型化方法暴露，因为各宿主的传输方式不同：
-//! - 二进制产物（`export_pdf`）：桌面在 Rust 侧落盘，Web 交给 JS 一个字节数组；
-//! - 预览页字节（`page_svg`）：桌面走自定义协议，Web 走 Worker 消息。
+//! Two capabilities stay outside `Request` as typed methods since hosts transport differently:
+//! - binary output (`export_pdf`): desktop writes it to disk in Rust, web hands JS a byte array;
+//! - preview page bytes (`page_svg`): desktop uses a custom protocol and web uses worker messages.
 
 use std::sync::Arc;
 
@@ -17,31 +17,30 @@ use ezdoc_typeset::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// 线上格式：`{ "method": "...", "params": { ... } }`，无参方法可省略 `params`。
+/// Wire format: `{ "method": "...", "params": { ... } }`; methods without arguments omit `params`.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "camelCase")]
 pub enum Request {
-    /// → `[{ id, rule }]`，按展示顺序。
+    /// Returns `[{ id, rule }]` in display order.
     BuiltinRules,
-    /// → 规则字段树（设置面板的渲染依据，前端不再自带 schema）。
+    /// Returns the rule field tree that drives the settings form.
     Schema,
-    /// 规则 YAML/JSON 文本 → `RuleConfig`（只做结构解析）。
+    /// Parses rule YAML or JSON text into `RuleConfig` structurally.
     ParseRuleYaml { text: String },
-    /// `RuleConfig` → YAML 文本。
+    /// Serializes `RuleConfig` to YAML text.
     RuleToYaml { config: RuleConfig },
-    /// 值级校验 → `ValidationResult`。
+    /// Runs value validation and returns `ValidationResult`.
     ValidateRule { config: RuleConfig },
-    /// 编译预览 → `PageManifest`；页字节经 `Api::page_svg` 取。
+    /// Compiles a preview into `PageManifest`; page bytes are fetched through [`Api::page_svg`].
     Preview {
         markdown: String,
         config: RuleConfig,
     },
-    /// 字体名 → `[{ name, found, path }]`。
+    /// Resolves font names to `[{ name, found, path }]`.
     ListFonts { names: Vec<String> },
 }
 
-/// 所有失败的统一形状。`code` 稳定、i18n-free，前端按它翻译；`message` 给
-/// 日志与详情；编译/规则失败额外带逐条 `diagnostics`。
+/// Unified failure shape with a stable i18n-free `code`, a `message` for logs and `diagnostics`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiError {
@@ -82,8 +81,7 @@ impl From<EngineError> for ApiError {
         let message = e.to_string();
         let diagnostics = match e {
             EngineError::Compile(diags) => Some(diags),
-            // 规则 issue 没有源码 span，塞进 diagnostics 只为复用前端的
-            // 「逐条错误」呈现；message 已是 `path: CODE` 形态。
+            // Rule issues lack spans, so spanless diagnostics reuse the frontend's per-issue UI.
             EngineError::InvalidRule(v) => Some(
                 v.errors
                     .into_iter()
@@ -111,7 +109,7 @@ impl From<RuleYamlError> for ApiError {
     }
 }
 
-/// 一个前端会话的引擎入口：共享 `Engine` + 本会话的预览缓存。
+/// Engine entry for one frontend session: a shared `Engine` plus a per-session preview cache.
 pub struct Api {
     engine: Arc<Engine>,
     preview: PreviewSession,
@@ -125,8 +123,7 @@ impl Api {
         }
     }
 
-    /// 宿主外壳的唯一入口：请求形状不对（未知 method、缺字段、规则结构错）
-    /// 也以 `BAD_REQUEST` 的 `ApiError` 返回，前端只需处理一种错误形状。
+    /// Sole host entry point; malformed requests return `BAD_REQUEST`, keeping one error shape.
     pub fn call_json(&self, request: Value) -> Result<Value, ApiError> {
         let request = serde_json::from_value(request)
             .map_err(|e| ApiError::new("BAD_REQUEST", e.to_string()))?;
@@ -147,13 +144,13 @@ impl Api {
         }
     }
 
-    /// 与预览同一编译管线 → PDF 字节。落盘归宿主。
+    /// Produces PDF bytes through the preview's compile pipeline; persistence belongs to the host.
     pub fn export_pdf(&self, markdown: &str, config: &RuleConfig) -> Result<Vec<u8>, ApiError> {
         let doc = self.engine.compile(markdown, config)?;
         Ok(export::pdf::to_pdf(&doc)?)
     }
 
-    /// 预览 manifest 里第 `page` 页（0 起）、`hash` 版本的 SVG 字节。
+    /// SVG bytes for zero-based page `page` at version `hash` in the preview manifest.
     pub fn page_svg(&self, page: usize, hash: &str) -> Option<Arc<[u8]>> {
         self.preview.svg_for(page, hash)
     }
@@ -168,8 +165,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // 这里只测线上格式（请求反序列化、响应/错误序列化）。各能力本身的行为在
-    // ezdoc-rules / ezdoc-typeset 里测；构造 `Api` 需要真实字体扫描，不在此处。
+    // Wire format is tested here; capabilities are tested in `ezdoc-rules` and `ezdoc-typeset`.
 
     fn parse(value: Value) -> Result<Request, serde_json::Error> {
         serde_json::from_value(value)

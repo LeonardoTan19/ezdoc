@@ -1,7 +1,4 @@
-//! 字体磁盘缓存与失效校验。
-//!
-//! 扫描结果序列化到磁盘（`default_font_cache_path`），失效校验靠源目录字体
-//! 清单指纹（只 stat 不读内容），任一字体文件变化即作废重扫。
+//! On-disk font-scan cache that invalidates when the font-file manifest fingerprint changes.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -9,7 +6,7 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 use typst::text::FontInfo;
 
-/// 磁盘缓存的单条字体：来源路径 + 集合内 index + 元数据；失效校验统一走目录指纹。
+/// One cached font: source path, collection index and metadata, validated by directory fingerprint.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct CachedFont {
     pub(super) path: PathBuf,
@@ -17,20 +14,18 @@ pub(super) struct CachedFont {
     pub(super) info: FontInfo,
 }
 
-/// 缓存文件格式版本；typst 升级导致 `FontInfo` serde 形态变化时递增。
+/// Cache file format version, bumped when a typst upgrade changes `FontInfo`'s serde shape.
 const FONT_CACHE_VERSION: u32 = 1;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct FontCacheFile {
     version: u32,
-    /// 扫描源目录的字体文件清单指纹；不匹配则整份缓存作废。
+    /// Fingerprint of the font-file manifest; a mismatch discards the whole cache.
     fingerprint: String,
     entries: Vec<CachedFont>,
 }
 
-/// 默认字体缓存路径：平台缓存目录（`$XDG_CACHE_HOME` / `~/Library/Caches` /
-/// `%LOCALAPPDATA%`）下的 `ezdoc/font-cache-v{N}.json`。拿不到环境变量返回
-/// None（不启用缓存）。`EZDOC_FONT_CACHE=off`（或空 / `0`）关闭缓存，任意路径则指定缓存文件。
+/// Default cache path in platform cache directory, overridable or disabled by `EZDOC_FONT_CACHE`.
 pub fn default_font_cache_path() -> Option<PathBuf> {
     if let Ok(override_path) = std::env::var("EZDOC_FONT_CACHE") {
         if override_path.is_empty()
@@ -77,8 +72,7 @@ pub(super) fn read_cache(path: &Path, fingerprint: &str) -> Option<Vec<CachedFon
     Some(file.entries)
 }
 
-/// 原子写缓存：先写同目录临时文件再 rename，避免崩溃留下半截缓存。
-/// 任何一步失败都静默忽略（下次启动退回全量扫描）。
+/// Writes the cache atomically via a temp file and rename, silently ignoring any failure.
 pub(super) fn write_cache(path: &Path, fingerprint: &str, entries: &[CachedFont]) {
     let file = FontCacheFile {
         version: FONT_CACHE_VERSION,
@@ -98,8 +92,7 @@ pub(super) fn write_cache(path: &Path, fingerprint: &str, entries: &[CachedFont]
     let _ = std::fs::rename(&tmp, path);
 }
 
-/// 源目录字体文件清单指纹：递归列出 ttf/ttc/otf/otc（同 fontdb），只 stat
-/// 不读内容，排序后哈希 (路径, 大小, mtime 纳秒)。任一字体文件变化即失效。
+/// Hashes sorted font-file stats without reading contents, so any change invalidates the cache.
 pub(super) fn scan_sources_fingerprint(font_dirs: &[PathBuf]) -> String {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
@@ -122,8 +115,7 @@ pub(super) fn scan_sources_fingerprint(font_dirs: &[PathBuf]) -> String {
     format!("{:x}", hasher.finish())
 }
 
-/// 递归收集目录下字体文件的 (绝对路径, 大小, mtime 纳秒)。扩展名过滤与
-/// fontdb 的 `load_fonts_dir_impl` 保持一致。
+/// Recursively collects (path, size, mtime nanos) of font files, filtering extensions like fontdb.
 fn collect_font_files(dir: &Path, out: &mut Vec<(String, u64, u64)>) {
     let Ok(read_dir) = std::fs::read_dir(dir) else {
         return;
@@ -162,8 +154,7 @@ fn mtime_ns(meta: &std::fs::Metadata) -> Option<u64> {
     u64::try_from(dur.as_nanos()).ok()
 }
 
-/// 系统字体目录 —— 与 fontdb 的发现逻辑一致，保证指纹覆盖 == 扫描覆盖；
-/// fontdb 升级时需同步检查。
+/// System font directories matching fontdb's discovery, so fingerprint covers what scanning sees.
 fn system_font_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     #[cfg(target_os = "windows")]
@@ -182,7 +173,7 @@ fn system_font_dirs() -> Vec<PathBuf> {
     {
         dirs.push(PathBuf::from("/Library/Fonts"));
         dirs.push(PathBuf::from("/System/Library/Fonts"));
-        // Downloadable fonts，目录名随 macOS 大版本变化，fontdb 用前缀过滤。
+        // Downloadable-font dirs vary by macOS release, so fontdb filters by prefix.
         if let Ok(read_dir) = std::fs::read_dir("/System/Library/AssetsV2") {
             for entry in read_dir.flatten() {
                 if entry
@@ -201,8 +192,7 @@ fn system_font_dirs() -> Vec<PathBuf> {
     }
     #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
     {
-        // Linux/BSD：fontdb 优先用 fontconfig 配置里的 `<dir>`，
-        // 配置解析失败或没有 `<dir>` 时回退到默认目录。此处保持一致。
+        // Linux/BSD: prefer fontconfig's `<dir>` entries, else default dirs like fontdb.
         if let Some(configured) = fontconfig_font_dirs() {
             dirs.extend(configured);
         } else {
@@ -217,10 +207,7 @@ fn system_font_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Linux/BSD：用 fontdb 同款 fontconfig-parser 解析 `<dir>`，合并顺序与
-/// `fontdb::Database::load_fontconfig` 相同（`$FONTCONFIG_FILE` → 用户配置
-/// → `/etc/fonts/local.conf` → `/etc/fonts/fonts.conf`）。无 `<dir>` 返回 None，
-/// 返回的路径已展开开头的 `~`。
+/// Linux/BSD fontconfig `<dir>` lookup mirroring fontdb's loader, with a leading `~` expanded.
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 fn fontconfig_font_dirs() -> Option<Vec<PathBuf>> {
     let mut config = fontconfig_parser::FontConfig::default();
@@ -267,7 +254,7 @@ mod tests {
 
     #[test]
     fn fingerprint_changes_when_font_files_change() {
-        // 指纹只 stat 不读内容，假字体文件也足以触发变化。
+        // The fingerprint only reads stats, so a dummy font file is enough to change it.
         let dir = std::env::temp_dir().join(format!("ezdoc-font-fp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("dummy.ttf");

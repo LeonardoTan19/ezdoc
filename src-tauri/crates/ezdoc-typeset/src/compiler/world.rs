@@ -1,5 +1,5 @@
-//! typst::World 实现（spec §4）。`file()` 只放行当前文档目录及其子目录。
-//! 每个编译请求创建一份，字体库通过 `Arc<FontStore>` 共享。
+//! `typst::World` implementation restricted to the document directory, with shared fonts.
+//! One instance is created per compile.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,8 +17,8 @@ use typst_kit::fonts::FontStore;
 pub struct EzdocWorld {
     pub library: LazyHash<Library>,
     pub book: LazyHash<FontBook>,
-    font_store: Arc<FontStore>, // typst-kit 懒加载（P3：不预建 Vec<Font>），跨编译共享
-    pub source: Source,         // main 是内存中的 markdown，不走文件
+    font_store: Arc<FontStore>, // Lazy typst-kit store shared across compiles.
+    pub source: Source,         // Main source lives in memory, not on disk.
     pub document_dir: PathBuf,
 }
 
@@ -26,7 +26,7 @@ impl EzdocWorld {
     pub fn new(markdown: &str, font_store: Arc<FontStore>, document_dir: PathBuf) -> Self {
         let vpath = VirtualPath::new("main.typ").expect("valid virtual path");
         let id = RootedPath::new(VirtualRoot::Project, vpath).intern();
-        let book = font_store.book().clone(); // 已是 LazyHash<FontBook>，元数据 Clone 便宜
+        let book = font_store.book().clone(); // Already a LazyHash<FontBook>, so cloning is cheap.
         Self {
             library: LazyHash::new(Library::default()),
             book,
@@ -36,7 +36,7 @@ impl EzdocWorld {
         }
     }
 
-    /// 编译前替换整份源码（增量 reparse，typst 自带）。
+    /// Replaces the whole source before compiling, relying on typst's incremental reparse.
     pub fn set_source(&mut self, text: &str) {
         self.source = Source::new(self.source.id(), text.to_owned());
     }
@@ -74,14 +74,12 @@ impl typst::World for EzdocWorld {
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         let vpath = id.vpath().get_without_slash();
-        // 纵深防御：绝对路径与 `..` 上跳在这里先挡一次（VirtualPath 构造层
-        // 也会拒）。
+        // Defence in depth: reject absolute paths and `..` even though `VirtualPath` also does.
         if vpath.starts_with('/') || vpath.split('/').any(|seg| seg == "..") {
             return Err(FileError::NotFound(PathBuf::from(vpath)));
         }
         let path = self.document_dir.join(vpath);
-        // 安全边界（spec §9）：canonicalize 之后再比较前缀。目录内的符号链接
-        // 可以指向目录外，未解析的路径做 starts_with 对此不设防。
+        // Canonicalize before the prefix check, so symlinks inside the directory cannot escape.
         let (Ok(root), Ok(real)) = (self.document_dir.canonicalize(), path.canonicalize()) else {
             return Err(FileError::NotFound(path));
         };
@@ -111,9 +109,7 @@ mod tests {
     #[test]
     fn world_file_rejects_parent_escape() {
         let world = EzdocWorld::new_for_test("hello", vec![], PathBuf::from("/documents/proj"));
-        // `..` 上跳在 VirtualPath 构造层就被拒（typst 正规化：空根 pop 失败 →
-        // PathError::Escapes），file() 里的 `..` 检查是纵深防御。断言构造失败，
-        // 并验证目录内不存在的路径也返回 NotFound。
+        // `..` is rejected by `VirtualPath`; the `file()` check is defence in depth.
         assert!(VirtualPath::new("../secret.png").is_err());
         let id = RootedPath::new(
             VirtualRoot::Project,
@@ -138,8 +134,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn world_file_rejects_symlink_escape() {
-        // 目录内的符号链接指向目录外：canonicalize 后前缀比较必须拒绝，
-        // 否则「安全边界」名不副实。
+        // A symlink pointing outside the directory must be rejected after canonicalization.
         let base = std::env::temp_dir().join(format!("ezdoc-world-symlink-{}", std::process::id()));
         let outside = base.join("outside");
         let docs = base.join("docs");

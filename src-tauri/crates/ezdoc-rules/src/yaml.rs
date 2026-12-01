@@ -1,14 +1,15 @@
-//! 规则的作者格式（YAML）读写。
+//! Reading and writing rules in their YAML author format.
 //!
-//! 只管结构层：YAML 文本 ⇄ `RuleConfig`。值级校验在 `validate`，调用方按需
-//! 组合——导入时先拿到结构正确的规则让用户在表单里改，保存/编译时再校验。
-//! YAML 是 JSON 的超集，所以 JSON 规则文件同样走这里。
+//! Only the structural layer is handled: YAML text ⇄ [`RuleConfig`].
+//! Value validation lives in [`crate::validate`]; callers combine the two as needed.
+//! Callers parse on import and validate on save or compile.
+//! YAML is a superset of JSON, so JSON rule files go through here too.
 
 use std::fmt;
 
 use crate::rule::RuleConfig;
 
-/// YAML 读写失败。`message` 来自 serde_yaml，带行列号与字段路径。
+/// YAML read/write failure; `message` comes from `serde_yaml` with line, column and field path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleYamlError {
     pub message: String,
@@ -30,13 +31,12 @@ impl From<serde_yaml::Error> for RuleYamlError {
     }
 }
 
-/// YAML（或 JSON）文本 → `RuleConfig`。只做结构解析，不做值级校验。
+/// Parses YAML or JSON text into [`RuleConfig`] without value validation.
 pub fn parse_rule_yaml(text: &str) -> Result<RuleConfig, RuleYamlError> {
     Ok(serde_yaml::from_str(text)?)
 }
 
-/// `RuleConfig` → YAML 文本。字段顺序按结构定义，content 额外层级与别名表按
-/// 作者原顺序（IndexMap）。
+/// Serializes [`RuleConfig`] to YAML, keeping author order for extra levels and aliases.
 pub fn rule_to_yaml(rule: &RuleConfig) -> Result<String, RuleYamlError> {
     Ok(serde_yaml::to_string(rule)?)
 }
@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn extra_levels_keep_authored_order() {
         let mut text = FULL.to_owned();
-        // 在 content 开头插入两个按字母逆序书写的层级
+        // Insert two levels at the start of `content` in reverse alphabetical order.
         let rule = parse_rule_yaml(&text).unwrap();
         let body = serde_yaml::to_string(&rule.content.body).unwrap();
         let indent = |s: &str| s.lines().map(|l| format!("    {l}\n")).collect::<String>();

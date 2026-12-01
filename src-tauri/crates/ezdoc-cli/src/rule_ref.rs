@@ -1,4 +1,4 @@
-//! `-r/--rule` 的解析：规则文件路径，或内置规则 id。
+//! Resolves `-r/--rule` as a rule file path or a builtin rule id.
 
 use std::path::Path;
 
@@ -10,13 +10,14 @@ use crate::error::{CliError, CliResult};
 use crate::msg;
 
 pub struct LoadedRule {
-    /// 给用户看的名字：文件路径或内置 id。
+    /// Name shown to the user: the file path or builtin id.
     pub label: String,
     pub rule: RuleConfig,
 }
 
-/// 解析顺序：存在的文件 → 内置 id → 报错。不传时用第一条内置规则（与桌面端
-/// 新用户的默认一致）。只做结构解析，值级校验见 [`ensure_valid`]。
+/// Resolution order is an existing file, a builtin id, then an error.
+/// With no argument it uses the first builtin rule, the desktop app's new-user default.
+/// This only parses structure; value validation lives in [`ensure_valid`].
 pub fn load(arg: Option<&str>) -> CliResult<LoadedRule> {
     let Some(arg) = arg else {
         let first = &builtin_rules()[0];
@@ -50,7 +51,7 @@ pub fn load(arg: Option<&str>) -> CliResult<LoadedRule> {
     Err(CliError::usage(msg::rule_not_found(arg)).with_details([msg::available_builtin_ids(&ids)]))
 }
 
-/// 值级校验；不通过时逐条列出错误级问题（警告不阻断）。
+/// Runs value validation and lists every error-level issue; warnings do not block.
 pub fn ensure_valid(loaded: &LoadedRule) -> CliResult {
     let result = validate_rule(&loaded.rule);
     if result.valid {

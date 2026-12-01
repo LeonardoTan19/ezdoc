@@ -1,4 +1,4 @@
-//! `ContentConfig` → `#set text` / `#set par` / `#show heading`。
+//! Renders `ContentConfig` into Typst `set text`, `set par` and `show heading` rules.
 
 use super::page::PreambleError;
 use super::value::{
@@ -8,29 +8,20 @@ use super::value::{
 };
 use ezdoc_rules::rule::{ContentConfig, ContentItemConfig, ParserConfig};
 
-/// CSS `line-height`（总行高）→ Typst `leading`（行盒空隙）。
-///
-/// 前提是调用方同时发出 `top-edge: 0.75em, bottom-edge: -0.25em` 把行盒钉成
-/// 1em —— 否则 leading 要减字体自身的 ascender/descender，随字体变化而不可行。
+/// Converts CSS `line-height` to Typst `leading`, given the 1em line box set in [`text_args`].
 pub fn line_height_to_leading(
     line_height: &str,
     font_size_pt: f64,
     ctx: &LengthContext,
 ) -> Result<String, ValueError> {
-    // 单位语义交给 parse_line_height：相对单位（无单位/em/%）是字号倍数，
-    // 绝对单位换算成 pt。此前这里自造 `LengthContext { content_width_pt: 0.0 }`
-    // 并把 `root_font_size_pt` 写成本级字号，导致 `%` 算出 0pt、`rem` 用错基准。
     Ok(match parse_line_height(line_height, ctx)? {
-        // 行盒钉成 1em，空隙 (m − 1)em
+        // The line box is 1em, so the gap is (m - 1)em.
         LineHeight::Multiple(m) => format!("{}em", number_literal(m - 1.0)),
         LineHeight::Absolute(pt) => format!("{}pt", number_literal(pt - font_size_pt)),
     })
 }
 
-/// 每行字数 → Typst `tracking`（字符后附加间距）。
-///
-/// 用 CSS 的等价做法是 `calc()` 算 letter-spacing。负值是正常的：
-/// 16pt 的全宽 CJK 字形本身就比 28 字格宽。
+/// Converts characters per line to Typst `tracking`, negative when glyphs exceed the grid cell.
 pub fn chars_per_line_to_tracking(chars: f64, content_width_pt: f64, font_size_pt: f64) -> String {
     if chars <= 0.0 {
         return "0pt".to_owned();
@@ -41,8 +32,7 @@ pub fn chars_per_line_to_tracking(chars: f64, content_width_pt: f64, font_size_p
     )
 }
 
-/// 一个 `ContentItemConfig.style` → `set text` 的参数列表。
-/// 标题与正文共用，差别只在调用方把它包进 `set` 还是 `show … : set`。
+/// Builds the `set text` arguments shared by body text and headings.
 fn text_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>, PreambleError> {
     let style = &item.style;
     let size = css_length_to_typst(&style.size.0, ctx)?;
@@ -56,15 +46,14 @@ fn text_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String
         format!("size: {}", size.literal),
         format!("weight: {}", style.weight),
         format!("fill: {}", css_color_to_typst(&style.colors.text)?),
-        // 行盒钉成 1em，line_height_to_leading 的前提
+        // Pins the line box to 1em, which `line_height_to_leading` relies on.
         "top-edge: 0.75em".to_owned(),
         "bottom-edge: -0.25em".to_owned(),
-        // Typst 默认插 1/4 em 中西文间距，会顶歪字格
+        // Typst's default 1/4em CJK-Latin gap would break the character grid.
         "cjk-latin-spacing: none".to_owned(),
     ];
 
-    // chars_per_line 是三态 `Option<Option<u32>>`：缺省 / 显式 null / 值。
-    // 只有值是"值"时才算字格；null 表示显式自然换行，同样不加 tracking。
+    // Only an explicit count sets tracking; missing and null both mean natural line breaks.
     if let Some(chars) = item.paragraph.chars_per_line.flatten() {
         if chars > 0 {
             args.push(format!(
@@ -77,8 +66,7 @@ fn text_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String
     Ok(args)
 }
 
-/// 段前/段后间距的折叠值：相邻块 vertical margin 折叠取较大者；
-/// 全零时返回 `0pt`。
+/// Collapses before/after spacing like CSS vertical margins, keeping the larger one.
 fn collapsed_before_after(
     item: &ContentItemConfig,
     ctx: &LengthContext,
@@ -95,18 +83,13 @@ fn collapsed_before_after(
             (Some((bn, bu)), Some((an, au))) if bu == au => {
                 Ok(if bn >= an { before } else { after })
             }
-            // 单位不同的角落情况退回 before（实际规则的 before/after 单位一致）
+            // Mixed units fall back to before; real rules use one unit for both.
             _ => Ok(before),
         },
     }
 }
 
-/// 正文段落间距 → `set par(spacing:)`。
-///
-/// 段距由 `par.spacing` 控制（默认 1.2em），`block(above/below)` 对纯文本段落
-/// 无效。行盒钉成 1em 后相邻首行基线距 = 字号 + spacing；margin 为 0 时衔接
-/// 需与段内行距同为 line-height，故 spacing = leading（再叠段距折叠值）——
-/// 否则默认 1.2em 会多出一段"新行距"（实测 35.2pt，应为 29.45pt）。
+/// Body paragraph spacing, based on `leading` so paragraph gaps match the line pitch.
 fn par_spacing(item: &ContentItemConfig, ctx: &LengthContext) -> Result<String, PreambleError> {
     let size_pt = css_length_to_typst(&item.style.size.0, ctx)?.value_pt;
     let leading = line_height_to_leading(&item.paragraph.spacing.line_height, size_pt, ctx)?;
@@ -118,9 +101,7 @@ fn par_spacing(item: &ContentItemConfig, ctx: &LengthContext) -> Result<String, 
     }
 }
 
-/// `ContentItemConfig.paragraph` → `set par` 的参数列表。`spacing` 由调用方给出：
-/// 正文段落用 `par_spacing`（衔接行距 = 行距），标题块内用 `0pt`（段距交给 block
-/// 的 above/below，见 block_spacing_args）。
+/// Builds the `set par` arguments; the caller picks `spacing` because body and headings differ.
 fn par_args(
     item: &ContentItemConfig,
     ctx: &LengthContext,
@@ -135,34 +116,26 @@ fn par_args(
             line_height_to_leading(&p.spacing.line_height, size_pt, ctx)?
         ),
         format!("spacing: {spacing}"),
-        // `first-line-indent` 默认 `all: false`：标题后/文档开头的首行不缩进，
-        // 与 CSS `p { text-indent }`（每段都缩进）不一致。`all: true` 让所有
-        // 段落缩进；amount 为 0 时本就无缩进，不受影响。
+        // `all: true` indents every paragraph like CSS, even the first after a heading.
         format!(
             "first-line-indent: (amount: {}, all: true)",
             css_length_to_typst(&p.indent.0, ctx)?.literal
         ),
     ];
-    // CSS text-align → Typst。`justify` 是 `set par` 的参数；`center/right/left`
-    // 是 `block` 的参数（Typst 的 `set par` **不支持 `align`**，见 block_args）。
-    // 实测：`set par(align: center)` 报 `unexpected argument: align`。
+    // `set par` has no `align`, so only `justify` goes here (see `align_set_statement`).
     if p.align == "justify" {
         args.push("justify: true".to_owned());
     }
     Ok(args)
 }
 
-/// before/after 配置值是否为零（""、`0`、`0lines`、`0pt` 等）。
+/// Whether a before/after value is zero in any unit, or empty.
 fn spacing_is_zero(value: &str) -> bool {
     let t = value.trim();
     t.is_empty() || split_number_unit(t).map(|(n, _)| n == 0.0).unwrap_or(false)
 }
 
-/// 段前后间距 → `block(above:, below:)`。标题是 block，段距由 above/below 承担；
-/// 正文无 block，走 `set par(spacing:)`（见 par_spacing）。
-///
-/// 配置为 0 时发 leading 而非 0pt：block 间距（weakness 3）优先于 par.spacing，
-/// `above: 0pt` 会把相邻段落段距清零、标题被挤扁（实测 16.5pt，应为 29.45pt）。
+/// Heading `block(above:, below:)`, using `leading` for zero so neighbouring gaps survive.
 fn block_spacing_args(
     item: &ContentItemConfig,
     ctx: &LengthContext,
@@ -192,15 +165,12 @@ fn block_spacing_args(
     ])
 }
 
-/// `block` 参数 = 段间距。对齐不在这里：`block`/`set par` 都不接受 `align`，
-/// 水平对齐是独立的 `align` 元素（见 `align_set_statement`）。曾把 align 塞进
-/// `block(...)` 导致 `show heading` 求值时编译失败，坏规则被惰性求值掩盖。
+/// Heading block arguments, which never include `align` because `block` rejects it.
 fn block_args(item: &ContentItemConfig, ctx: &LengthContext) -> Result<Vec<String>, PreambleError> {
     block_spacing_args(item, ctx)
 }
 
-/// CSS `text-align` 的 `left/center/right` → Typst `set align(...)`。
-/// `justify` 不在此列：它是 `set par(justify: true)`，由 `par_args` 处理。
+/// Maps CSS `text-align` left/center/right to Typst `set align`; [`par_args`] handles `justify`.
 fn align_set_statement(item: &ContentItemConfig) -> Option<&'static str> {
     match item.paragraph.align.as_str() {
         "center" => Some("center"),
@@ -219,8 +189,7 @@ pub fn render_body_rules(
         "#set text({})\n",
         text_args(body, ctx)?.join(", ")
     ));
-    // 段距走 `set par(spacing:)`：Typst 0.15 的 `#show par: set block(above/below)`
-    // 对纯文本段落无效（见 par_spacing 的注释），不再发。
+    // `block(above/below)` ignores plain-text paragraphs, so body spacing uses `set par`.
     let spacing = par_spacing(body, ctx)?;
     out.push_str(&format!(
         "#set par({})\n",
@@ -232,8 +201,7 @@ pub fn render_body_rules(
     Ok(out)
 }
 
-/// 收集该级标题的 (level, item)。命名的 h1–h4 之外，`extra` 里形如 `h5`/`h6`
-/// 的键也是受支持的层级（匹配 `/^h(\d+)$/`），非 `hN` 键（如 `note`）丢弃。
+/// Collects `(level, item)` for h1–h4 and any `hN` keys in `extra`, sorted by level.
 fn heading_targets(content: &ContentConfig) -> Vec<(u32, &ContentItemConfig)> {
     let mut targets = vec![
         (1, &content.h1),
@@ -261,24 +229,19 @@ pub fn render_heading_rules(
 ) -> Result<String, PreambleError> {
     let mut out = String::new();
 
-    // spec §5：headingNumbering 为 false 时整个不 set
     if parser.heading_numbering {
         out.push_str("#set heading(numbering: ezdoc-num-h)\n");
     }
 
     for (level, item) in heading_targets(content) {
         let text = text_args(item, ctx)?.join(", ");
-        // 标题块内的 par 段距必须为 0：段距已由 block 的 above/below 承担（见
-        // block_spacing_args），保留默认 1.2em 会把标题首行往下顶、把块撑高，
-        // 标题与正文的衔接行距随之乱掉。
+        // The block's above/below spaces the heading, so its paragraph spacing is zero.
         let par = par_args(item, ctx, "0pt")?.join(", ");
         let mut block = block_args(item, ctx)?;
-        // spec §12：标题不与下文分离。段内孤行寡行仍无对等物。
+        // Keeps a heading on the same page as the content that follows it.
         block.push("sticky: true".to_owned());
 
-        // before 非零时不能只靠 block 的 above：其为 weak spacing（weakness 3），
-        // 页面开头不保留（标题开篇时前距会整个消失）。改用 `#v(...)`
-        // （weakness 0，页顶保留）塞进块内随块移动，并把 above 归零防翻倍。
+        // Block `above` vanishes at a page top, so a non-zero before becomes `#v()` inside.
         let v_inside = if spacing_is_zero(&item.paragraph.spacing.before.0) {
             String::new()
         } else {
@@ -293,25 +256,20 @@ pub fn render_heading_rules(
             format!("#v({value}) ")
         };
 
-        // 样式与结构分离：函数 form show 体内的 set 压过外层覆盖（容器内
-        // set-show 覆盖不到），拆成独立 set-show 后容器可按字段覆盖重发。
+        // Separate set-show rules let containers override styles; sets inside the show can't.
         out.push_str(&format!(
             "#show heading.where(level: {level}): set text({text})\n"
         ));
         out.push_str(&format!(
             "#show heading.where(level: {level}): set par({par})\n"
         ));
-        // 对齐必须是 `set align(...)`，不能进 `block(...)` 的参数表。
         if let Some(align) = align_set_statement(item) {
             out.push_str(&format!(
                 "#show heading.where(level: {level}): set align({align})\n"
             ));
         }
 
-        // 结构：函数 form show 只负责 block 包裹 + 编号拼接。`#it.body` 不含
-        // 编号（在 `set heading(numbering:)` 之外），须自己拼回。`block(...)`
-        // 内容是行内内容（无 par situation），first-line-indent 无效 ——
-        // 包进 `#par[...]` 成为真段落缩进才生效。
+        // `it.body` lacks the number, and `#par` makes first-line-indent apply.
         out.push_str(&format!(
             "#show heading.where(level: {level}): it => {{\n  \
              block({})[{v_inside}#par[#if it.numbering != none [#counter(heading).display(it.numbering) ]#it.body]]\n\
@@ -340,7 +298,7 @@ mod tests {
         }
     }
 
-    /// 取 `#show heading.where(level: N): it => { … }` 规则的完整函数体。
+    /// Extracts the full `show heading.where(level: N)` function rule.
     fn rule_body(out: &str, level: u32) -> String {
         let start = out
             .find(&format!("heading.where(level: {level}):"))
@@ -350,11 +308,8 @@ mod tests {
         body[..end].to_owned()
     }
 
-    // ─── 两处核心算术 ───────────────────────────────────────────────────────
-
     #[test]
     fn absolute_line_height_becomes_pitch_minus_one_em() {
-        // 行盒钉成 1em 后：leading = 28.95pt − 16pt = 12.95pt
         assert_eq!(
             line_height_to_leading("28.95pt", 16.0, &ctx()).unwrap(),
             "12.95pt"
@@ -363,7 +318,6 @@ mod tests {
 
     #[test]
     fn unitless_line_height_becomes_relative_leading() {
-        // 1.5 倍行距 → 行盒 1em + 空隙 0.5em
         assert_eq!(
             line_height_to_leading("1.5", 16.0, &ctx()).unwrap(),
             "0.5em"
@@ -377,9 +331,6 @@ mod tests {
 
     #[test]
     fn percent_line_height_is_relative_to_font_size_not_content_width() {
-        // CSS `line-height: 150%` = 字号的 150%，**不是**版心宽的 150%。
-        // 曾经走 css_length_to_typst 的 `%` 分支（版心宽百分比）且 ctx 里
-        // content_width 被写死 0 → leading = 0 − 16 = −16pt → 基线距 0，整段叠死。
         assert_eq!(
             line_height_to_leading("150%", 16.0, &ctx()).unwrap(),
             "0.5em"
@@ -388,8 +339,7 @@ mod tests {
 
     #[test]
     fn millimetre_line_height_converts_before_subtracting() {
-        // css_length_to_typst 对 mm 原样返回，直接相减等于把 10mm 当 10pt 读，
-        // 得到负 leading。10mm = 28.3465pt → leading = 12.3465pt。
+        // 10mm = 28.3465pt
         assert_eq!(
             line_height_to_leading("10mm", 16.0, &ctx()).unwrap(),
             "12.3465pt"
@@ -398,8 +348,7 @@ mod tests {
 
     #[test]
     fn rem_line_height_resolves_against_root_font_size() {
-        // rem 是根字号的倍数。标题 22pt 时 1.5rem 仍是 1.5 × 16 = 24pt，
-        // 不是 1.5 × 22 —— leading = 24 − 22 = 2pt。
+        // 1.5rem = 1.5 x 16pt root, not 1.5 x 22pt heading size.
         assert_eq!(
             line_height_to_leading("1.5rem", 22.0, &ctx()).unwrap(),
             "2pt"
@@ -416,9 +365,7 @@ mod tests {
 
     #[test]
     fn chars_per_line_becomes_tracking() {
-        // GB/T 9704：版心 156mm = 442.2047pt，28 字，16pt 字号
-        // 442.204724409 / 28 − 16 = -0.20697pt，number_literal 四舍五入到 4 位 → -0.207pt
-        // （负值正常：16pt 全宽字比字格宽）
+        // GB/T 9704: 156mm text width, 28 characters at 16pt.
         assert_eq!(
             chars_per_line_to_tracking(28.0, 442.204724409, 16.0),
             "-0.207pt"
@@ -430,13 +377,10 @@ mod tests {
         assert_eq!(chars_per_line_to_tracking(0.0, 442.0, 16.0), "0pt");
     }
 
-    // ─── 正文与标题序言 ─────────────────────────────────────────────────────
-
     #[test]
     fn body_rules_pin_line_box_and_disable_cjk_latin_spacing() {
         let rule = gb_rule();
         let out = render_body_rules(&rule.content.body, &ctx()).unwrap();
-        // Typst 默认在中西文之间插 1/4 em，会把 28 字格顶歪
         assert!(out.contains("cjk-latin-spacing: none"), "{out}");
         assert!(out.contains("top-edge: 0.75em"), "{out}");
         assert!(out.contains("bottom-edge: -0.25em"), "{out}");
@@ -453,19 +397,15 @@ mod tests {
 
     #[test]
     fn body_par_spacing_equals_leading_when_margins_are_zero() {
-        // fixture 正文：16pt / 行高 28.95pt / before·after 0。行盒钉成 1em 后，
-        // 段衔接行距 = 字号 + spacing，要让段落衔接与段内行距同为 28.95pt，
-        // spacing 必须等于 leading = 12.95pt（Typst 默认 1.2em 会让段距变 35.2pt）。
+        // Fixture body: 16pt text, 28.95pt line height, zero before/after.
         let rule = gb_rule();
         let out = render_body_rules(&rule.content.body, &ctx()).unwrap();
         assert!(out.contains("spacing: 12.95pt"), "{out}");
-        // `#show par: set block(above/below)` 在 Typst 0.15 对纯文本段落无效，不再发
         assert!(!out.contains("#show par: set block"), "{out}");
     }
 
     #[test]
     fn body_par_spacing_folds_before_after_on_top_of_leading() {
-        // before/after 非零时，相邻块 margin 折叠取较大者，叠在 leading 上。
         let mut rule = gb_rule();
         rule.content.body.paragraph.spacing.before =
             ezdoc_rules::rule::CssParagraphSpacing("1lines".into());
@@ -477,8 +417,6 @@ mod tests {
 
     #[test]
     fn heading_par_spacing_is_zero_so_block_owns_the_gap() {
-        // 标题块的段距由 block above/below 承担（block_spacing_args），块内 par 的
-        // spacing 必须为 0 —— 保留默认 1.2em 会把标题首行往下顶、把块撑高。
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(out.contains("set par("), "{out}");
@@ -487,9 +425,7 @@ mod tests {
 
     #[test]
     fn zero_margin_heading_block_uses_leading_not_zero() {
-        // fixture h3：16pt / 行高 22pt / before·after 0。`above: 0pt`（weakness 3）
-        // 会把相邻段落的段距一并清零，标题被挤扁；发 leading = 6pt 让衔接行距
-        // 与标题自己的段内行距一致。
+        // Fixture h3: 16pt text, 22pt line height, zero before/after.
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         let h3 = rule_body(&out, 3);
@@ -500,8 +436,7 @@ mod tests {
 
     #[test]
     fn nonzero_margin_heading_block_keeps_config_value() {
-        // fixture h1：before/after 1lines = 1.5em；before 走块内 `#v(...)`，
-        // block above 归零，below 按配置值发。
+        // Fixture h1: before/after 1lines = 1.5em.
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         let h1 = rule_body(&out, 1);
@@ -512,7 +447,6 @@ mod tests {
 
     #[test]
     fn zero_margin_heading_emits_no_v() {
-        // before 为 0 的标题（fixture h3/h4）不发 `#v(...)`，块间距照旧走 leading。
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         let h3 = rule_body(&out, 3);
@@ -523,9 +457,7 @@ mod tests {
 
     #[test]
     fn center_align_goes_to_set_align_not_par_or_block() {
-        // fixture 的 h1 是 align: center。`set par`/`block` 都不接受 align，
-        // 水平对齐只能是 `set align(...)`；旧断言只验证 par 就假定 block 也接受，
-        // 导致带标题的文档编译失败（见 engine.rs 的对应 smoke 测试）。
+        // Fixture h1 is centered; `set par` and `block` both reject `align`.
         let rule = gb_rule();
         let par = par_args(&rule.content.h1, &ctx(), "0pt").unwrap();
         assert!(
@@ -543,7 +475,6 @@ mod tests {
         );
         assert_eq!(align_set_statement(&rule.content.h1), Some("center"));
 
-        // 序言里落成语句形态
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(out.contains("set align(center)"), "{out}");
         assert!(!out.contains("align: center"), "{out}");
@@ -551,7 +482,6 @@ mod tests {
 
     #[test]
     fn justify_body_emits_no_set_align() {
-        // justify 是 `set par(justify: true)`，不该同时发 `set align`。
         let rule = gb_rule();
         assert_eq!(align_set_statement(&rule.content.body), None);
         let out = render_body_rules(&rule.content.body, &ctx()).unwrap();
@@ -575,7 +505,6 @@ mod tests {
         let mut rule = gb_rule();
         rule.parser.heading_numbering = false;
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
-        // spec §5：headingNumbering 为 false 时整个不 set
         assert!(!out.contains("set heading(numbering"), "{out}");
     }
 
@@ -591,7 +520,6 @@ mod tests {
 
     #[test]
     fn headings_are_sticky_to_following_content() {
-        // spec §12：段内孤行寡行没有对等物，但"标题不与下文分离"可以用 sticky 顶上
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(out.contains("sticky: true"), "{out}");
@@ -599,9 +527,7 @@ mod tests {
 
     #[test]
     fn extra_heading_levels_beyond_h4_render_their_own_rule() {
-        // fixture 的 content.extra 里带 h5（catchall 捕获，见 rule.rs 的
-        // catchall_captures_extra_heading_levels）。extra 键的顺序取决于
-        // BTreeMap，只断言 level: 5 的 show 规则存在，不依赖顺序。
+        // The fixture's `content.extra` carries an h5.
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(
@@ -613,33 +539,28 @@ mod tests {
     #[test]
     fn non_heading_extra_keys_are_skipped() {
         let mut rule = gb_rule();
-        // 塞一个非 hN 键（如 note），render 必须跳过而不是崩溃/当成层级
         let note = rule.content.h1.clone();
         rule.content.extra.insert("note".to_owned(), note);
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(!out.contains("level: 0"), "{out}");
         assert!(!out.contains("note"), "{out}");
-        // h5 仍要正常出
         assert!(out.contains("heading.where(level: 5)"), "{out}");
     }
 
     #[test]
     fn h0_heading_key_is_skipped() {
-        // 拒绝 headingIndex < 1：h0 不能产出 level: 0
         let mut rule = gb_rule();
         let h0 = rule.content.h1.clone();
         rule.content.extra.insert("h0".to_owned(), h0);
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(!out.contains("heading.where(level: 0)"), "{out}");
-        // h1–h4 与 extra 的 h5 不受影响
         assert!(out.contains("heading.where(level: 1)"), "{out}");
         assert!(out.contains("heading.where(level: 5)"), "{out}");
     }
 
     #[test]
     fn heading_show_rule_reconciles_numbering_outside_body() {
-        // `set heading(numbering:)` 生成的编号在 it.body 之外，自定义 show
-        // 必须自己拼回去，否则编号被静默吞掉（Task 12 的编译 smoke 验渲染结果）。
+        // Without this, a custom show rule silently drops the heading number.
         let rule = gb_rule();
         let out = render_heading_rules(&rule.content, &rule.parser, &ctx()).unwrap();
         assert!(
