@@ -1,16 +1,7 @@
 import { EditorView } from "@codemirror/view"
 
 export type FormatAction =
-  | "bold"
-  | "h1"
-  | "h2"
-  | "h3"
-  | "h4"
-  | "h5"
-  | "h6"
-  | "body"
-  | "ul"
-  | "ol"
+  "bold" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "body" | "ul" | "ol"
 
 type ChangeSpec = { from: number; to?: number; insert?: string }
 

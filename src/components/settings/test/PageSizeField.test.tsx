@@ -1,9 +1,6 @@
 import { describe, it, expect, vi } from "vitest"
 import { fireEvent, render, screen } from "@testing-library/react"
-import {
-  PAGE_SIZE_NAMES,
-  PAGE_SIZE_DIMENSIONS,
-} from "../page-size-options"
+import { PAGE_SIZE_NAMES, PAGE_SIZE_DIMENSIONS } from "../page-size-options"
 
 // jsdom 不实现 scrollIntoView,而 radix Select 在打开下拉时会调用它——不补上会抛
 // `candidate?.scrollIntoView is not a function`。

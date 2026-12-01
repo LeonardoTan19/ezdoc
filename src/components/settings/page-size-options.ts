@@ -26,9 +26,8 @@ export const PAGE_SIZE_DIMENSIONS: Record<
   Ledger: { width: "279.4mm", height: "431.8mm" },
 }
 
-export const PAGE_SIZE_NAMES: readonly string[] = Object.keys(
-  PAGE_SIZE_DIMENSIONS
-)
+export const PAGE_SIZE_NAMES: readonly string[] =
+  Object.keys(PAGE_SIZE_DIMENSIONS)
 
 /** 下拉选中的具名尺寸 → 显式宽高。返回新对象，避免外部改到表里的同一份。 */
 export function resolveNamedPageSize(name: string): {

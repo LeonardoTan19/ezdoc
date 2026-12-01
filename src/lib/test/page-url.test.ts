@@ -13,12 +13,14 @@ import { convertFileSrc } from "@tauri-apps/api/core"
 type Platform = "windows" | "android" | "other"
 
 function install(platform: Platform, protocolScheme = "http") {
-  vi.mocked(convertFileSrc).mockImplementation((filePath, protocol = "asset") => {
-    const path = encodeURIComponent(filePath)
-    return platform === "windows" || platform === "android"
-      ? `${protocolScheme}://${protocol}.localhost/${path}`
-      : `${protocol}://localhost/${path}`
-  })
+  vi.mocked(convertFileSrc).mockImplementation(
+    (filePath, protocol = "asset") => {
+      const path = encodeURIComponent(filePath)
+      return platform === "windows" || platform === "android"
+        ? `${protocolScheme}://${protocol}.localhost/${path}`
+        : `${protocol}://localhost/${path}`
+    }
+  )
 }
 
 describe("pageUrl", () => {

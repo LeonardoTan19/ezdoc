@@ -19,10 +19,12 @@ interface PageSizeFieldProps {
   path: string
 }
 
-function asDimensions(value: unknown): {
-  width: string
-  height: string
-} | undefined {
+function asDimensions(value: unknown):
+  | {
+      width: string
+      height: string
+    }
+  | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined
   }

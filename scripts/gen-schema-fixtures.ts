@@ -18,6 +18,6 @@ paths.sort()
 
 writeFileSync(
   "src/engine/schema/test/rule-config-paths.json",
-  JSON.stringify(paths, null, 2) + "\n"
+  `${JSON.stringify(paths, null, 2)}\n`
 )
 console.log(`wrote ${paths.length} leaf paths`)

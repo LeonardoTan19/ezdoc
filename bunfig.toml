@@ -1,0 +1,25 @@
+[fmt]
+printWidth = 80
+tabWidth = 2
+useTabs = false
+semi = false
+singleQuote = false
+jsxSingleQuote = false
+trailingComma = "es5"
+bracketSpacing = true
+bracketSameLine = false
+arrowParens = "always"
+quoteProps = "as-needed"
+endOfLine = "lf"
+# 与旧 Prettier 配置等价：只格式化前端 TS/TSX，不碰 Rust 与其它格式。
+ignorePatterns = [
+  "src-tauri/",
+  "coverage/",
+  "**/*.json",
+  "**/*.md",
+  "**/*.css",
+  "**/*.html",
+  "**/*.yml",
+  "**/*.yaml",
+  "**/*.toml",
+]

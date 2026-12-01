@@ -241,8 +241,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       const editor = rule.editor as Record<string, unknown> | undefined
       const preview = rule.preview as Record<string, unknown> | undefined
       const autoSaveConfig = rule.autoSave as
-        | Record<string, unknown>
-        | undefined
+        Record<string, unknown> | undefined
 
       const editorSettings = {
         fontSize:
