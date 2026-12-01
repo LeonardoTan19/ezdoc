@@ -1,4 +1,4 @@
-import type { RuleConfig } from "@/engine"
+import type { RuleConfig, SchemaFieldDescriptor } from "@/engine"
 import type { PageManifest, RuleValidationResult } from "@/lib/types"
 
 /**
@@ -40,6 +40,8 @@ export interface BuiltinRule {
 export interface EngineClient {
   /** 内置规则，按展示顺序；第一条是新用户的默认规则。 */
   builtinRules(): Promise<BuiltinRule[]>
+  /** 规则字段树，设置面板据此渲染表单（结构只有引擎一份）。 */
+  schema(): Promise<SchemaFieldDescriptor[]>
   /** 规则 YAML/JSON 文本 → RuleConfig（只做结构解析，值级校验见 validateRule）。 */
   parseRuleYaml(text: string): Promise<RuleConfig>
   /** RuleConfig → YAML 文本（规则导出）。 */

@@ -11,8 +11,8 @@
 use std::sync::Arc;
 
 use ezdoc_typeset::{
-    builtin_rules, export, parse_rule_yaml, rule_to_yaml, validate_rule, Diagnostic, Engine,
-    EngineError, PreviewSession, RuleConfig, RuleYamlError,
+    builtin_rules, export, parse_rule_yaml, rule_schema, rule_to_yaml, validate_rule, Diagnostic,
+    Engine, EngineError, PreviewSession, RuleConfig, RuleYamlError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,6 +23,8 @@ use serde_json::Value;
 pub enum Request {
     /// → `[{ id, rule }]`，按展示顺序。
     BuiltinRules,
+    /// → 规则字段树（设置面板的渲染依据，前端不再自带 schema）。
+    Schema,
     /// 规则 YAML/JSON 文本 → `RuleConfig`（只做结构解析）。
     ParseRuleYaml { text: String },
     /// `RuleConfig` → YAML 文本。
@@ -134,6 +136,7 @@ impl Api {
     pub fn call(&self, request: Request) -> Result<Value, ApiError> {
         match request {
             Request::BuiltinRules => json(builtin_rules()),
+            Request::Schema => json(rule_schema()),
             Request::ParseRuleYaml { text } => json(parse_rule_yaml(&text)?),
             Request::RuleToYaml { config } => json(rule_to_yaml(&config)?),
             Request::ValidateRule { config } => json(validate_rule(&config)),

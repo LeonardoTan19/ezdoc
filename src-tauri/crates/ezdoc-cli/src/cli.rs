@@ -113,6 +113,16 @@ pub enum Command {
         #[command(subcommand)]
         command: FontsCommand,
     },
+
+    /// 输出规则的字段树（JSON），设置面板据此渲染表单
+    #[command(
+        help_template = LEAF,
+        disable_help_flag = true,
+        override_usage = "ezdoc-cli schema",
+        after_help = "前端测试用的 golden 由它生成：
+  ezdoc-cli schema > src/engine/schema/test/rule-schema.json"
+    )]
+    Schema,
 }
 
 #[derive(Debug, Args)]

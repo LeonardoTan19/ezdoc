@@ -86,6 +86,21 @@ fn rules_check_reports_invalid_values() {
 }
 
 #[test]
+fn schema_prints_the_field_tree() {
+    let out = cli(&["schema"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let value: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("schema must be JSON");
+    let fields = value.as_array().expect("schema must be a list");
+    // 根部字段；设置面板靠 content 的 catchall 支持自定义层级。
+    let content = fields.iter().find(|d| d["path"] == "content").unwrap();
+    assert_eq!(content["fieldType"], "object");
+    assert_eq!(content["hasCatchall"], true);
+    // 与前端测试快照同源：CLI 输出就是生成 golden 的那份。
+    assert!(fields.iter().any(|d| d["path"] == "page"));
+}
+
+#[test]
 fn unknown_rule_is_usage_error() {
     let out = cli(&["rules", "show", "no-such-rule"]);
     assert_eq!(out.status.code(), Some(2));

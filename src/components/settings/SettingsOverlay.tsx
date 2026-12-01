@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next"
 import { Dialog } from "radix-ui"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Upload01Icon, Download01Icon } from "@hugeicons/core-free-icons"
-import { RuleConfigSchema, traverseSchema } from "@/engine/schema"
 import type { RuleConfig } from "@/engine"
 import { useRuleStore } from "@/stores/rule-store"
 import { useSettingsStore } from "@/stores/settings-store"
@@ -57,8 +56,10 @@ function bootstrapDraft(): SettingsDraft {
   const ruleAutoSave = rule?.autoSave as Record<string, unknown> | undefined
 
   return {
-    rule: rule ? (clone(rule) as Record<string, unknown>) : null,
-    baseline: builtin ? (clone(builtin) as Record<string, unknown>) : null,
+    rule: rule ? (clone(rule) as unknown as Record<string, unknown>) : null,
+    baseline: builtin
+      ? (clone(builtin) as unknown as Record<string, unknown>)
+      : null,
     editor: {
       editorSettings: {
         fontSize:
@@ -116,7 +117,8 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const descriptors = useMemo(() => traverseSchema(RuleConfigSchema), [])
+  // 字段树来自引擎（结构只有 Rust 一份）；内置规则初始化时就一起取回来了。
+  const descriptors = useRuleStore((state) => state.ruleSchema)
 
   const setRuleModel = (rule: Record<string, unknown>) =>
     setDraft((d) => ({ ...d, rule }))
@@ -318,24 +320,25 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           interval: draft.editor.autoSaveInterval,
         },
       }
-      const parsed = RuleConfigSchema.safeParse(merged)
-      if (!parsed.success) {
-        setError(
-          parsed.error.issues
-            .map((i) => `${i.path.join(".")}: ${i.message}`)
-            .join("; ")
+      // 结构与值级校验都交给引擎（唯一一份实现）。结构不完整时引擎直接
+      // 拒绝请求，所以也要接住 reject。
+      let valid = false
+      let errors: string[] = []
+      try {
+        const validation = await engine.validateRule(
+          merged as unknown as RuleConfig
         )
+        valid = validation.valid
+        errors = validation.errors
+      } catch {
+        setError(t("settings.saveFailed"))
         return
       }
-      const nextRule: RuleConfig = parsed.data
-
-      // 结构层由上面的 Zod 挡住；值级（语义）校验只有 Rust 一份实现，
-      // 经引擎拿结果，前端不再维护第二份校验逻辑。
-      const validation = await engine.validateRule(nextRule)
-      if (!validation.valid) {
-        setError(validation.errors.join("; "))
+      if (!valid) {
+        setError(errors.join("; "))
         return
       }
+      const nextRule = merged as unknown as RuleConfig
 
       // Persist + compile the rule; the preview recompiles off the store.
       useRuleStore.getState().loadRule(nextRule)

@@ -115,6 +115,10 @@ pub fn rule_serialize_failed(label: &str) -> String {
     format!("无法把规则 {label} 转成 YAML")
 }
 
+pub fn schema_serialize_failed() -> String {
+    "无法把规则字段树转成 JSON".to_owned()
+}
+
 pub fn default_marker() -> &'static str {
     "（默认）"
 }

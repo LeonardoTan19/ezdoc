@@ -1,11 +1,11 @@
 /**
  * Seed value for a newly-added custom content level.
  *
- * A level must satisfy `ContentItemConfigSchema` (fonts + style + paragraph) or
- * the rule fails validation on save. Rather than synthesizing one from the
- * schema — which would produce empty strings that fail the CSS validators — the
- * new level is cloned from an existing one, so it is valid from the start and
- * the user only edits what differs.
+ * A level must have fonts + style + paragraph or the rule fails validation on
+ * save. Rather than synthesizing one from the schema — which would produce
+ * empty strings that fail the CSS validators — the new level is cloned from an
+ * existing one, so it is valid from the start and the user only edits what
+ * differs.
  */
 
 const PREFERRED_SOURCE_KEYS = ["body", "h1"]

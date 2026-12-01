@@ -22,7 +22,7 @@ cargo test -p ezdoc-typeset -p ezdoc-rules
 cargo check --manifest-path src-tauri/Cargo.toml
 cargo fmt --check                          # bare rustfmt not authoritative (edition mismatch); avoid NEW drift
 
-# CLI (ezdoc-cli --help for the rest: rules list|show|check, fonts check)
+# CLI (ezdoc-cli --help for the rest: rules list|show|check, fonts check, schema)
 cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc-cli -- build <input.md> [-r <rule id|rule.yaml>] [-o <out>]
 
 bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
@@ -46,9 +46,9 @@ Pure Rust, no Tauri deps; `lib.rs` is the entire public surface, layered by abst
 - `preview/` — `PreviewSession` holds `Arc<Engine>` + per-page SVG cache (RwLock) + monotonic revision; session state, not an engine capability (CLI skips it, future server creates one per client).
 - `fonts/` — `FontManager`: background scan thread + disk cache; `Engine::lookup_fonts` resolves rule font names.
 
-Rules (`src-tauri/crates/ezdoc-rules/`): `RuleConfig` serde model, `yaml` (YAML ⇄ RuleConfig), `builtin` (YAML in `builtin/` embedded at compile time, ids like `gb-t-9704`), `validate`. No typst deps.
+Rules (`src-tauri/crates/ezdoc-rules/`): `RuleConfig` serde model, `yaml` (YAML ⇄ RuleConfig), `builtin` (YAML in `builtin/` embedded at compile time, ids like `gb-t-9704`), `validate`, `schema` (hand-written field tree for the settings form, locked to the model by `rule-config-paths.json`). No typst deps.
 
-CLI (`src-tauri/crates/ezdoc-cli/`): depends only on `ezdoc-typeset` (no Tauri/webkit). User-facing text lives in `msg.rs` (Chinese; the i18n seam — callers never build strings), clap help in `cli.rs`. Results → stdout, progress/warnings/errors → stderr; exit codes 1 failure / 2 usage / 3 I/O.
+CLI (`src-tauri/crates/ezdoc-cli/`): depends only on `ezdoc-typeset` (no Tauri/webkit). User-facing text lives in `msg.rs` (Chinese; the i18n seam — callers never build strings), clap help in `cli.rs`. Results → stdout, progress/warnings/errors → stderr; exit codes 1 failure / 2 usage / 3 I/O. `schema` prints the rule field tree — that output *is* the frontend test fixture (`src/engine/schema/test/rule-schema.json`).
 
 Host protocol (`src-tauri/crates/ezdoc-api/`): `Request` enum (`{method, params}`, camelCase) + `Api::call_json` single dispatch + `ApiError {code, message, diagnostics?}`. New engine capability = add a variant + match arm here, then the TS mirror in `src/host/engine-client.ts`; host shells don't change. Binary/transport-specific capabilities are typed methods instead (`export_pdf` → bytes, `page_svg`).
 
@@ -61,8 +61,8 @@ Tauri shell (`src-tauri/src/`) is transport only:
 
 - `src/host/` is the only host boundary: UI imports `engine` / `platform` from `@/host`. `engine-client.ts` maps `EngineClient` methods to the wire protocol once; each host supplies a transport (`host/tauri/`). `@tauri-apps/*` imports outside `src/host/tauri/` fail `host/test/boundary.test.ts`.
 - `A4Paper.tsx` renders `<img src={engine.pageSrc(n, hash)}>`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale).
-- `src/stores/` Zustand (`rule-store` fetches builtins from the engine, async); `src/lib/` app utilities.
-- `src/engine/schema/` Zod schema still drives the settings form (to be replaced by an engine-provided schema).
+- `src/stores/` Zustand (`rule-store` fetches builtins *and* the rule schema from the engine, async); `src/lib/` app utilities.
+- `src/engine/schema/` is types only (`RuleConfig` mirror + `SchemaFieldDescriptor`); no Zod, no second schema — the form is driven by `engine.schema()`.
 - Cargo package `ezdoc`, lib `ezdoc_lib`. All crates inherit `[workspace.package] version`.
 
 ## Conventions

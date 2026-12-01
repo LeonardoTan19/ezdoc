@@ -1395,6 +1395,7 @@ version = "0.2.3"
 dependencies = [
  "clap",
  "ezdoc-typeset",
+ "serde_json",
 ]
 
 [[package]]

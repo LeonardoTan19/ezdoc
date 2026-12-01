@@ -1,0 +1,1163 @@
+[
+  {
+    "path": "name",
+    "fieldType": "string",
+    "required": true
+  },
+  {
+    "path": "version",
+    "fieldType": "string",
+    "required": true
+  },
+  {
+    "path": "description",
+    "fieldType": "string",
+    "required": false
+  },
+  {
+    "path": "content",
+    "fieldType": "object",
+    "required": true,
+    "children": [
+      {
+        "path": "content.body",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "content.body.fonts",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.body.fonts.latinFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.body.fonts.cjkFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.body.fonts.cnQuoteFamily",
+                "fieldType": "string",
+                "required": false
+              },
+              {
+                "path": "content.body.fonts.cnBookTitleFamily",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.body.style",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.body.style.size",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.body.style.weight",
+                "fieldType": "fontWeight",
+                "required": true,
+                "enumValues": [
+                  "100",
+                  "200",
+                  "300",
+                  "400",
+                  "500",
+                  "600",
+                  "700",
+                  "800",
+                  "900"
+                ]
+              },
+              {
+                "path": "content.body.style.colors",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.body.style.colors.text",
+                    "fieldType": "cssColor",
+                    "required": true
+                  },
+                  {
+                    "path": "content.body.style.colors.background",
+                    "fieldType": "cssColor",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.body.style.index",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.body.paragraph",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.body.paragraph.align",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              {
+                "path": "content.body.paragraph.indent",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.body.paragraph.spacing",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.body.paragraph.spacing.lineHeight",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.body.paragraph.spacing.before",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.body.paragraph.spacing.after",
+                    "fieldType": "cssLength",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.body.paragraph.charsPerLine",
+                "fieldType": "number",
+                "required": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "content.h1",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "content.h1.fonts",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h1.fonts.latinFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h1.fonts.cjkFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h1.fonts.cnQuoteFamily",
+                "fieldType": "string",
+                "required": false
+              },
+              {
+                "path": "content.h1.fonts.cnBookTitleFamily",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h1.style",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h1.style.size",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h1.style.weight",
+                "fieldType": "fontWeight",
+                "required": true,
+                "enumValues": [
+                  "100",
+                  "200",
+                  "300",
+                  "400",
+                  "500",
+                  "600",
+                  "700",
+                  "800",
+                  "900"
+                ]
+              },
+              {
+                "path": "content.h1.style.colors",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h1.style.colors.text",
+                    "fieldType": "cssColor",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h1.style.colors.background",
+                    "fieldType": "cssColor",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h1.style.index",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h1.paragraph",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h1.paragraph.align",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              {
+                "path": "content.h1.paragraph.indent",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h1.paragraph.spacing",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h1.paragraph.spacing.lineHeight",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h1.paragraph.spacing.before",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h1.paragraph.spacing.after",
+                    "fieldType": "cssLength",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h1.paragraph.charsPerLine",
+                "fieldType": "number",
+                "required": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "content.h2",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "content.h2.fonts",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h2.fonts.latinFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h2.fonts.cjkFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h2.fonts.cnQuoteFamily",
+                "fieldType": "string",
+                "required": false
+              },
+              {
+                "path": "content.h2.fonts.cnBookTitleFamily",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h2.style",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h2.style.size",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h2.style.weight",
+                "fieldType": "fontWeight",
+                "required": true,
+                "enumValues": [
+                  "100",
+                  "200",
+                  "300",
+                  "400",
+                  "500",
+                  "600",
+                  "700",
+                  "800",
+                  "900"
+                ]
+              },
+              {
+                "path": "content.h2.style.colors",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h2.style.colors.text",
+                    "fieldType": "cssColor",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h2.style.colors.background",
+                    "fieldType": "cssColor",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h2.style.index",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h2.paragraph",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h2.paragraph.align",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              {
+                "path": "content.h2.paragraph.indent",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h2.paragraph.spacing",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h2.paragraph.spacing.lineHeight",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h2.paragraph.spacing.before",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h2.paragraph.spacing.after",
+                    "fieldType": "cssLength",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h2.paragraph.charsPerLine",
+                "fieldType": "number",
+                "required": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "content.h3",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "content.h3.fonts",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h3.fonts.latinFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h3.fonts.cjkFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h3.fonts.cnQuoteFamily",
+                "fieldType": "string",
+                "required": false
+              },
+              {
+                "path": "content.h3.fonts.cnBookTitleFamily",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h3.style",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h3.style.size",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h3.style.weight",
+                "fieldType": "fontWeight",
+                "required": true,
+                "enumValues": [
+                  "100",
+                  "200",
+                  "300",
+                  "400",
+                  "500",
+                  "600",
+                  "700",
+                  "800",
+                  "900"
+                ]
+              },
+              {
+                "path": "content.h3.style.colors",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h3.style.colors.text",
+                    "fieldType": "cssColor",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h3.style.colors.background",
+                    "fieldType": "cssColor",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h3.style.index",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h3.paragraph",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h3.paragraph.align",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              {
+                "path": "content.h3.paragraph.indent",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h3.paragraph.spacing",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h3.paragraph.spacing.lineHeight",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h3.paragraph.spacing.before",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h3.paragraph.spacing.after",
+                    "fieldType": "cssLength",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h3.paragraph.charsPerLine",
+                "fieldType": "number",
+                "required": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "content.h4",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "content.h4.fonts",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h4.fonts.latinFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h4.fonts.cjkFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "content.h4.fonts.cnQuoteFamily",
+                "fieldType": "string",
+                "required": false
+              },
+              {
+                "path": "content.h4.fonts.cnBookTitleFamily",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h4.style",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h4.style.size",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h4.style.weight",
+                "fieldType": "fontWeight",
+                "required": true,
+                "enumValues": [
+                  "100",
+                  "200",
+                  "300",
+                  "400",
+                  "500",
+                  "600",
+                  "700",
+                  "800",
+                  "900"
+                ]
+              },
+              {
+                "path": "content.h4.style.colors",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h4.style.colors.text",
+                    "fieldType": "cssColor",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h4.style.colors.background",
+                    "fieldType": "cssColor",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h4.style.index",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "content.h4.paragraph",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "content.h4.paragraph.align",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "left",
+                  "center",
+                  "right",
+                  "justify"
+                ]
+              },
+              {
+                "path": "content.h4.paragraph.indent",
+                "fieldType": "cssLength",
+                "required": true
+              },
+              {
+                "path": "content.h4.paragraph.spacing",
+                "fieldType": "object",
+                "required": true,
+                "children": [
+                  {
+                    "path": "content.h4.paragraph.spacing.lineHeight",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h4.paragraph.spacing.before",
+                    "fieldType": "cssLength",
+                    "required": true
+                  },
+                  {
+                    "path": "content.h4.paragraph.spacing.after",
+                    "fieldType": "cssLength",
+                    "required": true
+                  }
+                ]
+              },
+              {
+                "path": "content.h4.paragraph.charsPerLine",
+                "fieldType": "number",
+                "required": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "hasCatchall": true,
+    "catchallDescriptor": {
+      "path": "",
+      "fieldType": "object",
+      "required": true,
+      "children": [
+        {
+          "path": "fonts",
+          "fieldType": "object",
+          "required": true,
+          "children": [
+            {
+              "path": "fonts.latinFamily",
+              "fieldType": "string",
+              "required": true
+            },
+            {
+              "path": "fonts.cjkFamily",
+              "fieldType": "string",
+              "required": true
+            },
+            {
+              "path": "fonts.cnQuoteFamily",
+              "fieldType": "string",
+              "required": false
+            },
+            {
+              "path": "fonts.cnBookTitleFamily",
+              "fieldType": "string",
+              "required": false
+            }
+          ]
+        },
+        {
+          "path": "style",
+          "fieldType": "object",
+          "required": true,
+          "children": [
+            {
+              "path": "style.size",
+              "fieldType": "cssLength",
+              "required": true
+            },
+            {
+              "path": "style.weight",
+              "fieldType": "fontWeight",
+              "required": true,
+              "enumValues": [
+                "100",
+                "200",
+                "300",
+                "400",
+                "500",
+                "600",
+                "700",
+                "800",
+                "900"
+              ]
+            },
+            {
+              "path": "style.colors",
+              "fieldType": "object",
+              "required": true,
+              "children": [
+                {
+                  "path": "style.colors.text",
+                  "fieldType": "cssColor",
+                  "required": true
+                },
+                {
+                  "path": "style.colors.background",
+                  "fieldType": "cssColor",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "path": "style.index",
+              "fieldType": "string",
+              "required": false
+            }
+          ]
+        },
+        {
+          "path": "paragraph",
+          "fieldType": "object",
+          "required": true,
+          "children": [
+            {
+              "path": "paragraph.align",
+              "fieldType": "enum",
+              "required": true,
+              "enumValues": [
+                "left",
+                "center",
+                "right",
+                "justify"
+              ]
+            },
+            {
+              "path": "paragraph.indent",
+              "fieldType": "cssLength",
+              "required": true
+            },
+            {
+              "path": "paragraph.spacing",
+              "fieldType": "object",
+              "required": true,
+              "children": [
+                {
+                  "path": "paragraph.spacing.lineHeight",
+                  "fieldType": "cssLength",
+                  "required": true
+                },
+                {
+                  "path": "paragraph.spacing.before",
+                  "fieldType": "cssLength",
+                  "required": true
+                },
+                {
+                  "path": "paragraph.spacing.after",
+                  "fieldType": "cssLength",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "path": "paragraph.charsPerLine",
+              "fieldType": "number",
+              "required": false
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "path": "page",
+    "fieldType": "object",
+    "required": true,
+    "children": [
+      {
+        "path": "page.orientation",
+        "fieldType": "enum",
+        "required": false,
+        "defaultValue": "portrait",
+        "enumValues": [
+          "portrait",
+          "landscape"
+        ]
+      },
+      {
+        "path": "page.dimensions",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "page.dimensions.width",
+            "fieldType": "cssLength",
+            "required": true
+          },
+          {
+            "path": "page.dimensions.height",
+            "fieldType": "cssLength",
+            "required": true
+          }
+        ]
+      },
+      {
+        "path": "page.margins",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "page.margins.top",
+            "fieldType": "cssLength",
+            "required": true
+          },
+          {
+            "path": "page.margins.right",
+            "fieldType": "cssLength",
+            "required": true
+          },
+          {
+            "path": "page.margins.bottom",
+            "fieldType": "cssLength",
+            "required": true
+          },
+          {
+            "path": "page.margins.left",
+            "fieldType": "cssLength",
+            "required": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "pagination",
+    "fieldType": "object",
+    "required": false,
+    "children": [
+      {
+        "path": "pagination.enabled",
+        "fieldType": "boolean",
+        "required": true
+      },
+      {
+        "path": "pagination.format",
+        "fieldType": "string",
+        "required": true
+      },
+      {
+        "path": "pagination.numberStyle",
+        "fieldType": "enum",
+        "required": false,
+        "enumValues": [
+          "arabic",
+          "roman",
+          "zhHans",
+          "zhHant"
+        ]
+      },
+      {
+        "path": "pagination.style",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "pagination.style.fonts",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "pagination.style.fonts.latinFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "pagination.style.fonts.cjkFamily",
+                "fieldType": "string",
+                "required": true
+              },
+              {
+                "path": "pagination.style.fonts.cnQuoteFamily",
+                "fieldType": "string",
+                "required": false
+              },
+              {
+                "path": "pagination.style.fonts.cnBookTitleFamily",
+                "fieldType": "string",
+                "required": false
+              }
+            ]
+          },
+          {
+            "path": "pagination.style.size",
+            "fieldType": "cssLength",
+            "required": true
+          },
+          {
+            "path": "pagination.style.weight",
+            "fieldType": "fontWeight",
+            "required": true,
+            "enumValues": [
+              "100",
+              "200",
+              "300",
+              "400",
+              "500",
+              "600",
+              "700",
+              "800",
+              "900"
+            ]
+          },
+          {
+            "path": "pagination.style.colors",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "pagination.style.colors.text",
+                "fieldType": "cssColor",
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "pagination.position",
+        "fieldType": "object",
+        "required": true,
+        "children": [
+          {
+            "path": "pagination.position.vertical",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "pagination.position.vertical.anchor",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "top",
+                  "bottom"
+                ]
+              },
+              {
+                "path": "pagination.position.vertical.offset",
+                "fieldType": "cssLength",
+                "required": true
+              }
+            ]
+          },
+          {
+            "path": "pagination.position.horizontal",
+            "fieldType": "object",
+            "required": true,
+            "children": [
+              {
+                "path": "pagination.position.horizontal.anchor",
+                "fieldType": "enum",
+                "required": true,
+                "enumValues": [
+                  "left",
+                  "center",
+                  "right",
+                  "outside",
+                  "inside"
+                ]
+              },
+              {
+                "path": "pagination.position.horizontal.offset",
+                "fieldType": "cssLength",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "parser",
+    "fieldType": "object",
+    "required": true,
+    "children": [
+      {
+        "path": "parser.html",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": false
+      },
+      {
+        "path": "parser.enterStyle",
+        "fieldType": "enum",
+        "required": false,
+        "defaultValue": "paragraph",
+        "enumValues": [
+          "paragraph",
+          "lineBreak"
+        ]
+      },
+      {
+        "path": "parser.linkify",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": true
+      },
+      {
+        "path": "parser.typographer",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": true
+      },
+      {
+        "path": "parser.headingNumbering",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": false
+      },
+      {
+        "path": "parser.disabledSyntax",
+        "fieldType": "array",
+        "required": false,
+        "defaultValue": []
+      },
+      {
+        "path": "parser.localStyleAliases",
+        "fieldType": "record",
+        "required": false,
+        "defaultValue": {}
+      },
+      {
+        "path": "parser.headingStyles",
+        "fieldType": "record",
+        "required": false
+      }
+    ]
+  },
+  {
+    "path": "editor",
+    "fieldType": "object",
+    "required": false,
+    "children": [
+      {
+        "path": "editor.fontSize",
+        "fieldType": "number",
+        "required": false,
+        "defaultValue": 18
+      },
+      {
+        "path": "editor.fontFamily",
+        "fieldType": "string",
+        "required": false
+      },
+      {
+        "path": "editor.lineNumbers",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": true
+      },
+      {
+        "path": "editor.wordWrap",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": true
+      },
+      {
+        "path": "editor.tabSize",
+        "fieldType": "number",
+        "required": false,
+        "defaultValue": 2
+      }
+    ]
+  },
+  {
+    "path": "preview",
+    "fieldType": "object",
+    "required": false,
+    "children": [
+      {
+        "path": "preview.zoom",
+        "fieldType": "number",
+        "required": false,
+        "defaultValue": 100
+      }
+    ]
+  },
+  {
+    "path": "autoSave",
+    "fieldType": "object",
+    "required": false,
+    "children": [
+      {
+        "path": "autoSave.enabled",
+        "fieldType": "boolean",
+        "required": false,
+        "defaultValue": true
+      },
+      {
+        "path": "autoSave.interval",
+        "fieldType": "number",
+        "required": false,
+        "defaultValue": 30000
+      }
+    ]
+  }
+]

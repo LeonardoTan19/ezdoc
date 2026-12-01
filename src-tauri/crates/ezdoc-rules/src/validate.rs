@@ -113,12 +113,13 @@ static PAGINATION_EXPRESSION_BRACES: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{([^{}]+)\}").unwrap());
 
 const FONT_WEIGHTS: [u16; 9] = [100, 200, 300, 400, 500, 600, 700, 800, 900];
-const ALIGNS: [&str; 4] = ["left", "center", "right", "justify"];
-const ENTER_STYLES: [&str; 2] = ["paragraph", "lineBreak"];
-const PAGE_ORIENTATIONS: [&str; 2] = ["portrait", "landscape"];
-const VERTICAL_ANCHORS: [&str; 2] = ["top", "bottom"];
-const HORIZONTAL_ANCHORS: [&str; 5] = ["left", "center", "right", "outside", "inside"];
-const NUMBER_STYLES: [&str; 4] = ["arabic", "roman", "zhHans", "zhHant"];
+// 取值域同时是 schema 的枚举来源（见 `crate::schema`），故对 crate 可见。
+pub(crate) const ALIGNS: [&str; 4] = ["left", "center", "right", "justify"];
+pub(crate) const ENTER_STYLES: [&str; 2] = ["paragraph", "lineBreak"];
+pub(crate) const PAGE_ORIENTATIONS: [&str; 2] = ["portrait", "landscape"];
+pub(crate) const VERTICAL_ANCHORS: [&str; 2] = ["top", "bottom"];
+pub(crate) const HORIZONTAL_ANCHORS: [&str; 5] = ["left", "center", "right", "outside", "inside"];
+pub(crate) const NUMBER_STYLES: [&str; 4] = ["arabic", "roman", "zhHans", "zhHant"];
 const UNSAFE_PATH_SEGMENTS: [&str; 3] = ["__proto__", "prototype", "constructor"];
 const LOCAL_STYLE_SCOPE_PREFIX: &str = "content.";
 

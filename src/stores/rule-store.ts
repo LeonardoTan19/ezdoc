@@ -1,7 +1,6 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { RuleConfig } from "@/engine"
-import { RuleConfigSchema } from "@/engine/schema"
+import type { RuleConfig, SchemaFieldDescriptor } from "@/engine"
 import { engine } from "@/host"
 
 const RULE_STORAGE_KEY = "ezdoc-rule"
@@ -33,6 +32,29 @@ function fetchBuiltinRules(): Promise<RuleConfig[]> {
   return builtinPromise
 }
 
+/** 字段树是静态结构，一个会话只取一次。 */
+let schemaPromise: Promise<SchemaFieldDescriptor[]> | null = null
+
+function fetchRuleSchema(): Promise<SchemaFieldDescriptor[]> {
+  schemaPromise ??= engine.schema().catch((error: unknown) => {
+    schemaPromise = null
+    throw error
+  })
+  return schemaPromise
+}
+
+/**
+ * 持久化的规则没有 schema 把关：交给引擎做一次结构 + 值级校验（校验只有这一
+ * 份实现）。结构不完整时引擎直接拒绝请求，同样算不可用。
+ */
+async function isUsableRule(rule: RuleConfig): Promise<boolean> {
+  try {
+    return (await engine.validateRule(rule)).valid
+  } catch {
+    return false
+  }
+}
+
 /**
  * Key-order-insensitive serialization. The engine and the persisted/edited copy
  * can list the same fields in different orders; only the values matter here.
@@ -57,9 +79,11 @@ interface RuleState {
   currentRule: RuleConfig | null
   ruleOrigin: RuleOrigin | null
   availableRules: RuleConfig[]
+  /** 规则字段树（设置面板据此渲染）；初始化前为空数组。 */
+  ruleSchema: SchemaFieldDescriptor[]
 
   loadRule: (rule: RuleConfig) => void
-  /** Fetch builtins from the engine and settle `currentRule`. Idempotent. */
+  /** Fetch builtins + schema from the engine and settle `currentRule`. Idempotent. */
   initializeRule: () => Promise<void>
 }
 
@@ -69,6 +93,7 @@ export const useRuleStore = create<RuleState>()(
       currentRule: null,
       ruleOrigin: null,
       availableRules: [],
+      ruleSchema: [],
 
       loadRule(rule) {
         const isBuiltin = get().availableRules.some((r) => sameRule(r, rule))
@@ -79,22 +104,24 @@ export const useRuleStore = create<RuleState>()(
       },
 
       async initializeRule() {
-        let builtin: RuleConfig[]
-        try {
-          builtin = await fetchBuiltinRules()
-        } catch (error) {
-          console.error("[rule-store] Failed to load builtin rules:", error)
-          builtin = []
-        }
-        set({ availableRules: builtin })
+        const [builtin, schema] = await Promise.all([
+          fetchBuiltinRules().catch((error: unknown) => {
+            console.error("[rule-store] Failed to load builtin rules:", error)
+            return [] as RuleConfig[]
+          }),
+          fetchRuleSchema().catch((error: unknown) => {
+            console.error("[rule-store] Failed to load rule schema:", error)
+            return [] as SchemaFieldDescriptor[]
+          }),
+        ])
+        set({ availableRules: builtin, ruleSchema: schema })
 
         const saved = get().currentRule
         if (saved) {
-          // Zustand persist rehydrates from localStorage with no schema
-          // validation, so re-validate before use and fall back to a builtin
-          // rule if the persisted value is corrupted or stale.
-          const parsed = RuleConfigSchema.safeParse(saved)
-          if (!parsed.success) {
+          // Zustand persist rehydrates from localStorage with no validation, so
+          // re-check before use and fall back to a builtin rule if the persisted
+          // value is corrupted or stale.
+          if (!(await isUsableRule(saved))) {
             if (builtin.length > 0) {
               get().loadRule(builtin[0]!)
             }

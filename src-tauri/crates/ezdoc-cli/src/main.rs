@@ -11,6 +11,7 @@ mod fonts;
 mod msg;
 mod rule_ref;
 mod rules;
+mod schema;
 
 use std::process::ExitCode;
 
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
         Command::Fonts {
             command: FontsCommand::Check(args),
         } => fonts::check(args),
+        Command::Schema => schema::print(),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

@@ -7,6 +7,9 @@ vi.mock("@/host", async () => {
   return {
     engine: {
       builtinRules: async () => [{ id: "fixture", rule: fixtureRule() }],
+      schema: async () => [],
+      // 校验在 Rust 侧；store 只用它判断持久化的规则还能不能用。
+      validateRule: async () => ({ valid: true, errors: [] }),
     },
   }
 })

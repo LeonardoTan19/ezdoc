@@ -1,4 +1,4 @@
-import type { RuleConfig } from "@/engine"
+import type { RuleConfig, SchemaFieldDescriptor } from "@/engine"
 import type { PageManifest, RuleValidationResult } from "@/lib/types"
 import type {
   BuiltinRule,
@@ -13,6 +13,7 @@ import type {
  */
 export interface EngineMethods {
   builtinRules: { params: undefined; result: BuiltinRule[] }
+  schema: { params: undefined; result: SchemaFieldDescriptor[] }
   parseRuleYaml: { params: { text: string }; result: RuleConfig }
   ruleToYaml: { params: { config: RuleConfig }; result: string }
   validateRule: { params: { config: RuleConfig }; result: RuleValidationResult }
@@ -53,6 +54,7 @@ export function createEngineClient(transport: EngineTransport): EngineClient {
 
   return {
     builtinRules: () => call({ method: "builtinRules" }),
+    schema: () => call({ method: "schema" }),
     parseRuleYaml: (text) =>
       call({ method: "parseRuleYaml", params: { text } }),
     ruleToYaml: (config) => call({ method: "ruleToYaml", params: { config } }),

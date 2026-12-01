@@ -11,3 +11,4 @@ path = "src/main.rs"
 [dependencies]
 ezdoc-typeset = { workspace = true }
 clap = { version = "4", features = ["derive", "unicode"] }
+serde_json = { workspace = true }

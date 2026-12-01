@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest"
-import { traverseSchema, RuleConfigSchema } from "@/engine/schema"
+import ruleSchemaJson from "@/engine/schema/test/rule-schema.json"
+import type { SchemaFieldDescriptor } from "@/engine/schema"
 import {
   buildNavEntries,
   buildSearchIndex,
@@ -9,7 +10,8 @@ import {
   type SettingsSection,
 } from "../nav-sections"
 
-const descriptors = traverseSchema(RuleConfigSchema)
+// 字段树由 Rust 生成（`ezdoc-cli schema`），运行期经引擎取；测试用同一份快照。
+const descriptors = ruleSchemaJson as SchemaFieldDescriptor[]
 
 /** Minimal model: only `content` keys matter for catchall detection. */
 function modelWith(contentKeys: string[]): Record<string, unknown> {

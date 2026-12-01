@@ -7,8 +7,13 @@ vi.mock("@/host", async () => {
   const { fixtureRule } = await import("@/engine/schema/test/fixture-rule")
   const rule = fixtureRule()
   delete rule.editor?.fontFamily
+  // 字段树本来由引擎提供；用 Rust 生成的 golden 充当引擎的返回。
+  const schema = (await import("@/engine/schema/test/rule-schema.json")).default
   return {
-    engine: { builtinRules: async () => [{ id: "fixture", rule }] },
+    engine: {
+      builtinRules: async () => [{ id: "fixture", rule }],
+      schema: async () => schema,
+    },
   }
 })
 
