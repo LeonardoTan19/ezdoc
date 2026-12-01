@@ -708,6 +708,8 @@ dependencies = [
  "anstyle",
  "clap_lex",
  "strsim",
+ "unicase",
+ "unicode-width",
 ]
 
 [[package]]
@@ -1366,7 +1368,6 @@ dependencies = [
 name = "ezdoc"
 version = "0.2.3"
 dependencies = [
- "clap",
  "ezdoc-api",
  "ezdoc-typeset",
  "log",
@@ -1386,6 +1387,14 @@ dependencies = [
  "ezdoc-typeset",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ezdoc-cli"
+version = "0.2.3"
+dependencies = [
+ "clap",
+ "ezdoc-typeset",
 ]
 
 [[package]]

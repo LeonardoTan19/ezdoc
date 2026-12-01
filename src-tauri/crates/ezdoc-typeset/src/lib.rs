@@ -29,9 +29,9 @@ pub use error::{Diagnostic, EngineError};
 // 规则层类型与校验从 ezdoc-rules 透传，适配层可以只依赖本 crate。
 pub use ezdoc_rules::{
     builtin_rule, builtin_rules, parse_rule_yaml, rule_to_yaml, validate_rule, BuiltinRule,
-    RuleConfig, RuleYamlError, ValidationErrorCode, ValidationIssue, ValidationResult,
+    IssueLevel, RuleConfig, RuleYamlError, ValidationErrorCode, ValidationIssue, ValidationResult,
 };
-pub use fonts::FontLookup;
+pub use fonts::{FontLookup, FontStackCheck};
 pub use markdown::EmitError;
 pub use preamble::PreambleError;
 pub use preview::{PageManifest, PreviewSession};
@@ -84,6 +84,26 @@ impl Engine {
     /// 查询规则声明的字体名在本机是否可用。
     pub fn lookup_fonts(&self, names: &[String]) -> Result<Vec<FontLookup>, EngineError> {
         self.fonts.lookup(names)
+    }
+
+    /// 规则里每个影响排版的字体栈在本机能否命中（拆分规则与排版一致）。
+    pub fn check_rule_fonts(&self, rule: &RuleConfig) -> Result<Vec<FontStackCheck>, EngineError> {
+        self.fonts.check_rule(rule)
+    }
+
+    /// 阻塞到字体库就绪。`new` 立即返回、扫描在后台；调用方想在等待期间给出
+    /// 提示（首次全量扫描要十几秒）时，先显式等这一步。
+    pub fn wait_for_fonts(&self) -> Result<(), EngineError> {
+        self.fonts.get().map(|_| ())
+    }
+
+    /// 共享字体库、换一个文档根目录的引擎。相对路径资源（图片等）按根目录
+    /// 解析且不能越出它；批量处理不同目录下的文档时用，不重扫字体。
+    pub fn with_document_dir(&self, document_dir: PathBuf) -> Engine {
+        Engine {
+            compiler: Compiler::new(self.fonts.clone(), document_dir),
+            fonts: self.fonts.clone(),
+        }
     }
 
     /// 不带磁盘字体缓存、不扫额外目录的构造：仅测试用。

@@ -1,6 +1,6 @@
 [package]
 name = "ezdoc-typeset"
-version = "0.2.3"
+version.workspace = true
 edition = "2021"
 
 [dependencies]

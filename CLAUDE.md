@@ -22,8 +22,8 @@ cargo test -p ezdoc-typeset -p ezdoc-rules
 cargo check --manifest-path src-tauri/Cargo.toml
 cargo fmt --check                          # bare rustfmt not authoritative (edition mismatch); avoid NEW drift
 
-# CLI
-cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc --bin ezdoc-cli -- <input.md> <rule-config.json> <output.pdf>
+# CLI (ezdoc-cli --help for the rest: rules list|show|check, fonts check)
+cargo run --manifest-path src-tauri/Cargo.toml -p ezdoc-cli -- build <input.md> [-r <rule id|rule.yaml>] [-o <out>]
 
 bun run release <major|minor|patch|x.y.z>  # bump versions + scaffold changelog
 bun run release commit                     # build + tests, commit, tag
@@ -48,6 +48,8 @@ Pure Rust, no Tauri deps; `lib.rs` is the entire public surface, layered by abst
 
 Rules (`src-tauri/crates/ezdoc-rules/`): `RuleConfig` serde model, `yaml` (YAML ⇄ RuleConfig), `builtin` (YAML in `builtin/` embedded at compile time, ids like `gb-t-9704`), `validate`. No typst deps.
 
+CLI (`src-tauri/crates/ezdoc-cli/`): depends only on `ezdoc-typeset` (no Tauri/webkit). User-facing text lives in `msg.rs` (Chinese; the i18n seam — callers never build strings), clap help in `cli.rs`. Results → stdout, progress/warnings/errors → stderr; exit codes 1 failure / 2 usage / 3 I/O.
+
 Host protocol (`src-tauri/crates/ezdoc-api/`): `Request` enum (`{method, params}`, camelCase) + `Api::call_json` single dispatch + `ApiError {code, message, diagnostics?}`. New engine capability = add a variant + match arm here, then the TS mirror in `src/host/engine-client.ts`; host shells don't change. Binary/transport-specific capabilities are typed methods instead (`export_pdf` → bytes, `page_svg`).
 
 Tauri shell (`src-tauri/src/`) is transport only:
@@ -61,7 +63,7 @@ Tauri shell (`src-tauri/src/`) is transport only:
 - `A4Paper.tsx` renders `<img src={engine.pageSrc(n, hash)}>`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale).
 - `src/stores/` Zustand (`rule-store` fetches builtins from the engine, async); `src/lib/` app utilities.
 - `src/engine/schema/` Zod schema still drives the settings form (to be replaced by an engine-provided schema).
-- Cargo package `ezdoc`, lib `ezdoc_lib`; `src-tauri/src/bin/ezdoc-cli.rs` is a standalone CLI.
+- Cargo package `ezdoc`, lib `ezdoc_lib`. All crates inherit `[workspace.package] version`.
 
 ## Conventions
 

@@ -2,9 +2,19 @@
 # - crates/ezdoc-rules   规则层（作者格式解析、IR、语义校验；无 typst 依赖）
 # - crates/ezdoc-typeset 排版层（preamble/markdown/compiler/export/preview/fonts）
 # - crates/ezdoc-api     宿主无关的请求/响应协议（Tauri、WASM 共用同一分发入口）
-# - 根包 ezdoc           Tauri 适配器 + ezdoc-cli，只组合上面的 crate。
+# - crates/ezdoc-cli     命令行（只依赖 ezdoc-typeset，不拖 Tauri/webkit）
+# - 根包 ezdoc           Tauri 桌面外壳。
 [workspace]
-members = ["crates/ezdoc-rules", "crates/ezdoc-typeset", "crates/ezdoc-api"]
+members = [
+    "crates/ezdoc-rules",
+    "crates/ezdoc-typeset",
+    "crates/ezdoc-api",
+    "crates/ezdoc-cli",
+]
+
+# 全部成员共用应用版本；scripts/release.ts 发布时只改这一处（外加 Cargo.lock）。
+[workspace.package]
+version = "0.2.3"
 
 [workspace.dependencies]
 ezdoc-rules = { path = "crates/ezdoc-rules" }
@@ -17,7 +27,7 @@ regex = "1.13.1"
 
 [package]
 name = "ezdoc"
-version = "0.2.3"
+version.workspace = true
 description = "A Tauri App"
 authors = ["LeonardoTan19"]
 edition = "2021"
@@ -45,7 +55,6 @@ tauri-plugin-opener = "2"
 serde = { workspace = true }
 serde_json = { workspace = true }
 tauri-plugin-dialog = "2"
-clap = { version = "4", features = ["derive"] }
 
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.

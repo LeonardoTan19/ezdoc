@@ -14,5 +14,7 @@ pub mod yaml;
 
 pub use builtin::{builtin_rule, builtin_rules, BuiltinRule};
 pub use rule::RuleConfig;
-pub use validate::{validate_rule, ValidationErrorCode, ValidationIssue, ValidationResult};
+pub use validate::{
+    validate_rule, IssueLevel, ValidationErrorCode, ValidationIssue, ValidationResult,
+};
 pub use yaml::{parse_rule_yaml, rule_to_yaml, RuleYamlError};

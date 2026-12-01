@@ -28,9 +28,14 @@ pub struct CompiledDocument {
 }
 
 impl CompiledDocument {
-    /// 编译期警告，已转成传输形态；预览层直接放进 manifest。
-    pub(crate) fn warning_diagnostics(&self) -> Vec<Diagnostic> {
+    /// 编译期警告（如字体回退），已转成传输形态。预览层放进 manifest，CLI 打到 stderr。
+    pub fn warnings(&self) -> Vec<Diagnostic> {
         diagnostics_from(&self.warnings, "warning")
+    }
+
+    /// 排版后的页数。
+    pub fn page_count(&self) -> usize {
+        self.doc.pages().len()
     }
 }
 

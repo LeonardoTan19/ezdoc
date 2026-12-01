@@ -262,25 +262,31 @@ const CSS_GENERIC_FAMILIES: &[&str] = &[
     "emoji",
 ];
 
+/// CSS 字体栈 → 交给 Typst 的具体字体名（按优先级，去引号、去通用族、去重）。
+/// 排版与字体检查共用这一份拆分规则。
+pub(crate) fn font_family_names(stack: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for raw in stack.split(',') {
+        let name = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+        if name.is_empty() || CSS_GENERIC_FAMILIES.contains(&name.to_ascii_lowercase().as_str()) {
+            continue;
+        }
+        if !names.iter().any(|existing| existing == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
+
 /// 拉丁字体栈 + 中文字体栈 → Typst 字体数组字面量。
 ///
 /// 顺序即优先级：拉丁字体先命中 ASCII 字形，中文字体接住 CJK。
 /// 这就是 spec §8.2 说的"中西文分字体由回退列表天然实现"。
 pub fn font_stack_to_typst(latin: &str, cjk: &str) -> String {
     let mut names: Vec<String> = Vec::new();
-    for source in [latin, cjk] {
-        for raw in source.split(',') {
-            let name = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
-            if name.is_empty() {
-                continue;
-            }
-            let lowered = name.to_ascii_lowercase();
-            if CSS_GENERIC_FAMILIES.contains(&lowered.as_str()) {
-                continue;
-            }
-            if !names.iter().any(|existing| existing == name) {
-                names.push(name.to_owned());
-            }
+    for name in [latin, cjk].into_iter().flat_map(font_family_names) {
+        if !names.contains(&name) {
+            names.push(name);
         }
     }
 
@@ -334,6 +340,14 @@ mod tests {
             root_font_size_pt: 16.0,
             content_width_pt: 442.204724409,
         }
+    }
+
+    #[test]
+    fn font_family_names_drops_generics_quotes_and_duplicates() {
+        assert_eq!(
+            font_family_names(r#""Times New Roman", serif, 黑体, Times New Roman, '仿宋'"#),
+            ["Times New Roman", "黑体", "仿宋"]
+        );
     }
 
     #[test]

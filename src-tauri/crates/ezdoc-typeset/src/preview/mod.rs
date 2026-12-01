@@ -64,7 +64,7 @@ impl PreviewSession {
     ) -> Result<PageManifest, EngineError> {
         let doc = self.engine.compile(markdown, config)?;
         let svg = export::svg::to_svg_pages(&doc);
-        let diagnostics = doc.warning_diagnostics();
+        let diagnostics = doc.warnings();
 
         let page_count = svg.pages.len();
         let mut page_hashes = Vec::with_capacity(page_count);

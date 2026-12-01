@@ -16,7 +16,9 @@ use typst::text::FontBook;
 use typst_kit::fonts::{self as typst_fonts, FontPath, FontStore};
 
 use super::error::EngineError;
+use super::preamble::value::font_family_names;
 use cache::CachedFont;
+use ezdoc_rules::RuleConfig;
 
 /// 字体库状态。首次编译前持有后台扫描句柄；扫描完成后变成 `Ready`。
 enum FontState {
@@ -77,6 +79,19 @@ impl FontManager {
     pub fn lookup(&self, names: &[String]) -> Result<Vec<FontLookup>, EngineError> {
         let store = self.get()?;
         Ok(lookup_in_book(store.book(), names))
+    }
+
+    /// 规则里每个影响排版的字体栈，逐个字体名查本机是否可用。
+    pub fn check_rule(&self, rule: &RuleConfig) -> Result<Vec<FontStackCheck>, EngineError> {
+        let store = self.get()?;
+        Ok(rule_font_stacks(rule)
+            .into_iter()
+            .map(|(path, stack)| FontStackCheck {
+                fonts: lookup_in_book(store.book(), &font_family_names(&stack)),
+                path,
+                stack,
+            })
+            .collect())
     }
 }
 
@@ -143,19 +158,71 @@ fn store_from(entries: Vec<CachedFont>) -> FontStore {
 }
 
 /// list_fonts 的返回项。避开 typst_library::text::FontInfo 撞名。
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct FontLookup {
     pub name: String,
     pub found: bool,
     pub path: Option<String>,
 }
 
+/// 规则里一个影响排版的字体栈的检查结果。
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontStackCheck {
+    /// 规则字段路径，如 `content.body.fonts.cjkFamily`。
+    pub path: String,
+    /// 原始 CSS 字体栈。
+    pub stack: String,
+    /// 栈里每个具体字体名（已去掉 serif 等通用族）的查找结果，按优先级。
+    pub fonts: Vec<FontLookup>,
+}
+
+impl FontStackCheck {
+    /// 实际会用到的字体：栈里第一个本机有的。`None` 表示整栈缺失，排版会回退到
+    /// Typst 的默认字体——对公文来说基本等于版式错误。
+    pub fn resolved(&self) -> Option<&str> {
+        self.fonts.iter().find(|f| f.found).map(|f| f.name.as_str())
+    }
+}
+
+/// 规则里会进排版的字体栈：各内容层级与页码的拉丁/中文字体（顺序同规则）。
+/// cnQuote/cnBookTitle 目前不参与排版，不列入。
+fn rule_font_stacks(rule: &RuleConfig) -> Vec<(String, String)> {
+    let content = &rule.content;
+    let levels = [
+        ("body", &content.body),
+        ("h1", &content.h1),
+        ("h2", &content.h2),
+        ("h3", &content.h3),
+        ("h4", &content.h4),
+    ]
+    .into_iter()
+    .chain(content.extra.iter().map(|(k, v)| (k.as_str(), v)))
+    .map(|(key, item)| (format!("content.{key}.fonts"), &item.fonts));
+    let pagination = rule
+        .pagination
+        .iter()
+        .filter(|p| p.enabled)
+        .map(|p| ("pagination.style.fonts".to_owned(), &p.style.fonts));
+
+    levels
+        .chain(pagination)
+        .flat_map(|(prefix, fonts)| {
+            [
+                (format!("{prefix}.latinFamily"), fonts.latin_family.clone()),
+                (format!("{prefix}.cjkFamily"), fonts.cjk_family.clone()),
+            ]
+        })
+        .collect()
+}
+
 /// 在常驻字体书里查名字。必须复用常驻 store，全量重扫不可接受。
+/// 与 Typst 选字体一致：族名不区分大小写。
 pub fn lookup_in_book(book: &FontBook, names: &[String]) -> Vec<FontLookup> {
     names
         .iter()
         .map(|name| {
-            let found = book.families().any(|(family, _)| family == name);
+            let found = book.select_family(&name.to_lowercase()).next().is_some();
             FontLookup {
                 name: name.clone(),
                 found,
@@ -176,6 +243,19 @@ mod tests {
             !store.book().families().collect::<Vec<_>>().is_empty(),
             "system font fallback should populate the book"
         );
+    }
+
+    #[test]
+    fn rule_font_stacks_covers_levels_and_pagination() {
+        let rule = ezdoc_rules::builtin_rule("gb-t-9704").unwrap().rule.clone();
+        let stacks = rule_font_stacks(&rule);
+        let paths: Vec<&str> = stacks.iter().map(|(path, _)| path.as_str()).collect();
+        assert!(paths.contains(&"content.body.fonts.cjkFamily"));
+        assert!(paths.contains(&"content.h1.fonts.latinFamily"));
+        assert!(paths
+            .iter()
+            .any(|p| p.starts_with("pagination.style.fonts")));
+        assert!(stacks.iter().any(|(_, stack)| stack.contains("仿宋")));
     }
 
     #[test]

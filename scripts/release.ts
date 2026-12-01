@@ -9,9 +9,10 @@
 // Step 1 — bump, in order:
 //   1. Reads the current version from package.json and computes the next one.
 //   2. Writes the next version to the five files that pin it:
-//        package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml,
-//        src-tauri/Cargo.lock (the ezdoc entry only), README.md
-//        (Shield.io version badge).
+//        package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml
+//        ([workspace.package], shared by every crate), src-tauri/Cargo.lock
+//        (the workspace-member entries only), README.md (Shield.io version
+//        badge).
 //   3. Collects commits in `<last tag>..HEAD`, groups them by Conventional
 //      Commit type, and inserts a new `## [x.y.z]` section into CHANGELOG.md
 //      just below `## [Unreleased]`, refreshing the compare links at the foot.
@@ -38,7 +39,6 @@ import { fileURLToPath } from "node:url"
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 
 const SEMVER = /^\d+\.\d+\.\d+$/
-const CARGO_PKG_NAME = "ezdoc"
 const REPO_URL = "https://github.com/LeonardoTan19/ezdoc"
 
 // Conventional-commit type → CHANGELOG section heading. Types not listed
@@ -122,30 +122,34 @@ function bumpJsonVersionField(relativePath: string, next: string): void {
   writeFileSync(path, replaced)
 }
 
-// Cargo.toml: the version line inside the [package] section only.
+// Cargo.toml: the [workspace.package] version, inherited by every crate via
+// `version.workspace = true`.
 function bumpCargoToml(next: string): void {
   const path = join(root, "src-tauri/Cargo.toml")
   const text = readFileSync(path, "utf8")
   const replaced = text.replace(
-    /(\[package\][\s\S]*?\nversion\s*=\s*")\d+\.\d+\.\d+(")/,
-    `$1${next}$2`
-  )
-  if (replaced === text) fail("could not find [package] version in Cargo.toml")
-  writeFileSync(path, replaced)
-}
-
-// Cargo.lock: only the ezdoc package block, not any dependency entry.
-function bumpCargoLock(next: string): void {
-  const path = join(root, "src-tauri/Cargo.lock")
-  const text = readFileSync(path, "utf8")
-  const replaced = text.replace(
-    new RegExp(
-      `(name = "${CARGO_PKG_NAME}"\\nversion = ")\\d+\\.\\d+\\.\\d+(")`
-    ),
+    /(\[workspace\.package\][\s\S]*?\nversion\s*=\s*")\d+\.\d+\.\d+(")/,
     `$1${next}$2`
   )
   if (replaced === text)
-    fail(`could not find ${CARGO_PKG_NAME} entry in Cargo.lock`)
+    fail("could not find [workspace.package] version in Cargo.toml")
+  writeFileSync(path, replaced)
+}
+
+// Cargo.lock: every workspace member (ezdoc, ezdoc-*). Members have no
+// `source` line, which keeps registry crates with a similar name untouched.
+function bumpCargoLock(next: string): void {
+  const path = join(root, "src-tauri/Cargo.lock")
+  const text = readFileSync(path, "utf8")
+  let count = 0
+  const replaced = text.replace(
+    /(name = "ezdoc(?:-[a-z]+)*"\nversion = ")\d+\.\d+\.\d+(")(?!\nsource)/g,
+    (_, head, tail) => {
+      count++
+      return `${head}${next}${tail}`
+    }
+  )
+  if (count === 0) fail("could not find ezdoc entries in Cargo.lock")
   writeFileSync(path, replaced)
 }
 
