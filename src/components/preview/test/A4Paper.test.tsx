@@ -3,17 +3,14 @@ import { render } from "@testing-library/react"
 import { useDocStore } from "@/stores/doc-store"
 import type { PageManifest } from "@/lib/types"
 
-// jsdom 无 Tauri 注入（window.__TAURI_INTERNALS__）→ mock convertFileSrc 为
-// webkit 平台（非 windows/android）的官方格式：`<protocol>://localhost/<path>`。
-// 其余 core 导出保留原样（trackedInvoke 等仍走真实模块）。
-vi.mock("@tauri-apps/api/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@tauri-apps/api/core")>()
-  return {
-    ...actual,
-    convertFileSrc: (filePath: string, protocol = "asset") =>
-      `${protocol}://localhost/${encodeURIComponent(filePath)}`,
-  }
-})
+// A4Paper 不关心宿主：页图地址整份交给 engine.pageSrc，这里换成假宿主。
+// 各宿主自己的 URL 格式由其实现的测试负责（如 host/tauri/test/page-url.test.ts）。
+vi.mock("@/host", () => ({
+  engine: {
+    preview: vi.fn(),
+    pageSrc: (page: number, hash: string) => `test-page://${page}?v=${hash}`,
+  },
+}))
 
 if (typeof globalThis.localStorage === "undefined") {
   const backing = new Map<string, string>()
@@ -43,8 +40,8 @@ function makeManifest(overrides: Partial<PageManifest> = {}): PageManifest {
 }
 
 /**
- * 预览已改为 manifest 驱动的 <img> 序列（spec §3）：SVG 字节走
- * `ezdoc-page://N?v=hash` 协议，宽度由 manifest.pageWidthPt 与 zoom 决定。
+ * 预览已改为 manifest 驱动的 <img> 序列（spec §3）：页图地址由宿主
+ * engine.pageSrc 给出，宽度由 manifest.pageWidthPt 与 zoom 决定。
  * 纸张几何不再依赖 HTML 管线算出的 CSS 变量；manifest 未就绪时无页面可渲染。
  */
 describe("A4Paper", () => {
@@ -66,8 +63,8 @@ describe("A4Paper", () => {
 
     const img = sheet!.querySelector<HTMLImageElement>(".preview-page")
     expect(img).not.toBeNull()
-    // 官方 convertFileSrc webkit 格式：页号在 path，host 是 localhost
-    expect(img!.getAttribute("src")).toBe("ezdoc-page://localhost/0?v=h1")
+    // 页图地址原样取自宿主 engine.pageSrc（页号 0 起）
+    expect(img!.getAttribute("src")).toBe("test-page://0?v=h1")
   })
 
   it("manifest 未就绪时不渲染任何页面", () => {

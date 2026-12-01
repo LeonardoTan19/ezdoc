@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest"
 import { ContentItemConfigSchema, RuleConfigSchema } from "@/engine/schema"
-import { getBuiltinRules } from "@/engine"
+import { fixtureRule } from "@/engine/schema/test/fixture-rule"
 import { buildLevelTemplate } from "../level-template"
 
-const builtin = getBuiltinRules()[0]!
+const builtin = fixtureRule()
 
 describe("buildLevelTemplate", () => {
   it("clones the body level when present", () => {

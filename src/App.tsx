@@ -19,7 +19,7 @@ export function App() {
 
   // Initialize rule engine on mount
   useEffect(() => {
-    initializeRule()
+    void initializeRule()
   }, [initializeRule])
 
   // Auto-save on the configured interval

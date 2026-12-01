@@ -49,27 +49,23 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(external_navigation_plugin())
         .invoke_handler(tauri::generate_handler![
-            commands::list_fonts,
-            commands::preview_compile,
-            commands::export_pdf,
-            commands::validate_rule
+            commands::engine,
+            commands::export_pdf
         ]);
 
     // Engine 内部是 `&self` 并发模型（Arc<FontStore> + per-request world），
-    // 直接 manage `Arc<Engine>` 即可并发调用。构造立即返回：系统字体扫描
+    // 放进 `Arc<Api>` 即可并发调用。构造立即返回：系统字体扫描
     // （~18-27s debug）在后台线程跑并落磁盘缓存，之后的启动毫秒级可用。
     // font_dirs 暂无配置入口 → 空（系统字体兜底）；document_dir 暂取进程目录作占位。
     let engine = Arc::new(ezdoc_typeset::Engine::new(
         &[],
         std::env::current_dir().unwrap_or_default(),
     ));
-    // 预览会话（逐页 SVG 缓存 + revision）与引擎分离管理：
-    // preview_compile command 与 ezdoc-page 协议共享同一个会话。
-    let preview = Arc::new(ezdoc_typeset::PreviewSession::new(engine.clone()));
+    // Api 持引擎 + 本窗口的预览会话：engine 命令与 ezdoc-page 协议共用它。
+    let api = Arc::new(ezdoc_api::Api::new(engine));
 
     protocol::register_protocol(builder)
-        .manage(engine)
-        .manage(preview)
+        .manage(api)
         .on_page_load(|webview, payload| {
             if webview.label() == "main" && matches!(payload.event(), PageLoadEvent::Finished) {
                 log::info!("main webview finished loading");

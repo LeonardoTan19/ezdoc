@@ -31,9 +31,9 @@ bun run release commit                     # build + tests, commit, tag
 
 ## Architecture
 
-Preview rendering is **Typst inside Rust**: TS owns the editor and rule config; everything after raw Markdown is Rust.
+Preview rendering is **Typst inside Rust**: TS owns the editor and UI state; rule parsing/serialization, builtin rules, validation and everything after raw Markdown is Rust. The engine is host-agnostic so the same UI can run on Tauri (IPC) or the web (WASM, planned).
 
-`markdown → preview_compile IPC → Engine::compile → export::svg::to_svg_pages → PreviewSession cache → PageManifest → A4 <img src="ezdoc-page://N?v=hash">`（协议读缓存）。
+`markdown → engine.preview → {method:"preview"} via host transport → Api::call → PreviewSession::compile → Engine::compile → export::svg::to_svg_pages → PreviewSession cache → PageManifest → A4 <img src="ezdoc-page://N?v=hash">`（协议读缓存）。
 
 ### Typesetting engine (`src-tauri/crates/ezdoc-typeset/src/`)
 
@@ -46,15 +46,21 @@ Pure Rust, no Tauri deps; `lib.rs` is the entire public surface, layered by abst
 - `preview/` — `PreviewSession` holds `Arc<Engine>` + per-page SVG cache (RwLock) + monotonic revision; session state, not an engine capability (CLI skips it, future server creates one per client).
 - `fonts/` — `FontManager`: background scan thread + disk cache; `Engine::lookup_fonts` resolves rule font names.
 
-Tauri adapters live in `src-tauri/src/`:
-- `src-tauri/src/commands.rs` — `preview_compile` (via `PreviewSession`), `list_fonts`, `export_pdf` (compile + `export::pdf::to_pdf` + `fs::write` here).
-- `src-tauri/src/protocol.rs` — `ezdoc-page://N?v=hash` serves SVG bytes from the `PreviewSession` cache (no IPC); page number is the URI host.
-- `src-tauri/src/lib.rs` — manages `Arc<Engine>` and `Arc<PreviewSession>` as separate Tauri state.
+Rules (`src-tauri/crates/ezdoc-rules/`): `RuleConfig` serde model, `yaml` (YAML ⇄ RuleConfig), `builtin` (YAML in `builtin/` embedded at compile time, ids like `gb-t-9704`), `validate`. No typst deps.
+
+Host protocol (`src-tauri/crates/ezdoc-api/`): `Request` enum (`{method, params}`, camelCase) + `Api::call_json` single dispatch + `ApiError {code, message, diagnostics?}`. New engine capability = add a variant + match arm here, then the TS mirror in `src/host/engine-client.ts`; host shells don't change. Binary/transport-specific capabilities are typed methods instead (`export_pdf` → bytes, `page_svg`).
+
+Tauri shell (`src-tauri/src/`) is transport only:
+- `commands.rs` — `engine` (forwards to `Api::call_json`) and `export_pdf` (Api bytes + `fs::write` to the dialog path).
+- `protocol.rs` — `ezdoc-page://N?v=hash` serves `Api::page_svg` (no IPC).
+- `lib.rs` — builds `Engine`, manages one `Arc<Api>`.
 
 ### App layer & Tauri
 
-- `A4Paper.tsx` renders `<img src="ezdoc-page://N?v=hash">`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale).
-- `src/stores/` Zustand; `src/lib/` app utilities; PDF export calls Tauri `export_pdf` (Typst pipeline).
+- `src/host/` is the only host boundary: UI imports `engine` / `platform` from `@/host`. `engine-client.ts` maps `EngineClient` methods to the wire protocol once; each host supplies a transport (`host/tauri/`). `@tauri-apps/*` imports outside `src/host/tauri/` fail `host/test/boundary.test.ts`.
+- `A4Paper.tsx` renders `<img src={engine.pageSrc(n, hash)}>`; `use-preview-pipeline.ts` is the single preview loop (coalescing + adaptive trailing window, `revision` guard drops stale).
+- `src/stores/` Zustand (`rule-store` fetches builtins from the engine, async); `src/lib/` app utilities.
+- `src/engine/schema/` Zod schema still drives the settings form (to be replaced by an engine-provided schema).
 - Cargo package `ezdoc`, lib `ezdoc_lib`; `src-tauri/src/bin/ezdoc-cli.rs` is a standalone CLI.
 
 ## Conventions

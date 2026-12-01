@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use ezdoc_typeset::{export, Engine, RuleConfig};
+use ezdoc_typeset::{export, parse_rule_yaml, Engine};
 
 /// 把 Markdown + 规则 YAML 编译成 PDF。
 #[derive(Parser, Debug)]
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
     };
     let config = match std::fs::read_to_string(&cli.rule)
         .map_err(|e| format!("failed to read rule {}: {e}", cli.rule.display()))
-        .and_then(|s| serde_yaml::from_str::<RuleConfig>(&s).map_err(|e| e.to_string()))
+        .and_then(|s| parse_rule_yaml(&s).map_err(|e| e.to_string()))
     {
         Ok(c) => c,
         Err(e) => {

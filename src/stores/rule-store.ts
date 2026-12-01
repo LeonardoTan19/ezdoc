@@ -1,37 +1,56 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { RuleConfig } from "@/engine"
-import { getBuiltinRules } from "@/engine"
 import { RuleConfigSchema } from "@/engine/schema"
+import { engine } from "@/host"
 
 const RULE_STORAGE_KEY = "ezdoc-rule"
 
 /**
  * Where the current rule came from.
  *
- * `builtin` means it is byte-identical to a shipped builtin rule, so a newer
- * app version may safely refresh it from the updated YAML. `custom` means the
- * user edited it (or authored it), and it must survive rehydration untouched.
+ * `builtin` means it is identical to a shipped builtin rule, so a newer app
+ * version may safely refresh it from the updated YAML. `custom` means the user
+ * edited it (or authored it), and it must survive rehydration untouched.
  */
 export type RuleOrigin = "builtin" | "custom"
 
 /**
- * `getBuiltinRules()` re-parses every builtin YAML on each call, and `loadRule`
- * needs the list to classify origin — memoize it for the session.
+ * Builtin rules come from the engine (async: IPC on desktop, a worker on the
+ * web). Fetch once per session; a failed fetch is not cached so a later
+ * `initializeRule()` can retry.
  */
-let builtinCache: RuleConfig[] | null = null
+let builtinPromise: Promise<RuleConfig[]> | null = null
 
-function builtinRules(): RuleConfig[] {
-  builtinCache ??= getBuiltinRules()
-  return builtinCache
+function fetchBuiltinRules(): Promise<RuleConfig[]> {
+  builtinPromise ??= engine.builtinRules().then(
+    (list) => list.map((b) => b.rule),
+    (error: unknown) => {
+      builtinPromise = null
+      throw error
+    }
+  )
+  return builtinPromise
 }
 
-/** Byte-compare against the shipped builtins to classify a rule's origin. */
-function classifyOrigin(rule: RuleConfig): RuleOrigin {
-  const serialized = JSON.stringify(rule)
-  return builtinRules().some((r) => JSON.stringify(r) === serialized)
-    ? "builtin"
-    : "custom"
+/**
+ * Key-order-insensitive serialization. The engine and the persisted/edited copy
+ * can list the same fields in different orders; only the values matter here.
+ */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, (v as Record<string, unknown>)[k]])
+        )
+      : v
+  )
+}
+
+function sameRule(a: RuleConfig, b: RuleConfig): boolean {
+  return canonical(a) === canonical(b)
 }
 
 interface RuleState {
@@ -40,7 +59,8 @@ interface RuleState {
   availableRules: RuleConfig[]
 
   loadRule: (rule: RuleConfig) => void
-  initializeRule: () => void
+  /** Fetch builtins from the engine and settle `currentRule`. Idempotent. */
+  initializeRule: () => Promise<void>
 }
 
 export const useRuleStore = create<RuleState>()(
@@ -51,14 +71,21 @@ export const useRuleStore = create<RuleState>()(
       availableRules: [],
 
       loadRule(rule) {
+        const isBuiltin = get().availableRules.some((r) => sameRule(r, rule))
         set({
           currentRule: rule,
-          ruleOrigin: classifyOrigin(rule),
+          ruleOrigin: isBuiltin ? "builtin" : "custom",
         })
       },
 
-      initializeRule() {
-        const builtin = builtinRules()
+      async initializeRule() {
+        let builtin: RuleConfig[]
+        try {
+          builtin = await fetchBuiltinRules()
+        } catch (error) {
+          console.error("[rule-store] Failed to load builtin rules:", error)
+          builtin = []
+        }
         set({ availableRules: builtin })
 
         const saved = get().currentRule
@@ -81,14 +108,7 @@ export const useRuleStore = create<RuleState>()(
             return
           }
           const builtinMatch = builtin.find((r) => r.name === saved.name)
-          if (
-            builtinMatch &&
-            JSON.stringify(saved) !== JSON.stringify(builtinMatch)
-          ) {
-            get().loadRule(builtinMatch)
-          } else {
-            get().loadRule(saved)
-          }
+          get().loadRule(builtinMatch ?? saved)
           return
         }
 

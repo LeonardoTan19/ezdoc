@@ -1367,12 +1367,11 @@ name = "ezdoc"
 version = "0.2.3"
 dependencies = [
  "clap",
- "ezdoc-rules",
+ "ezdoc-api",
  "ezdoc-typeset",
  "log",
  "serde",
  "serde_json",
- "serde_yaml",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -1381,9 +1380,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ezdoc-api"
+version = "0.2.3"
+dependencies = [
+ "ezdoc-typeset",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ezdoc-rules"
 version = "0.2.3"
 dependencies = [
+ "indexmap 2.14.2",
  "regex",
  "serde",
  "serde_json",

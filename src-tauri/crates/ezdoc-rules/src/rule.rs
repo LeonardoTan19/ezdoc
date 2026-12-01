@@ -3,9 +3,9 @@
 // `RuleConfig` 的手写 serde 定义：需要保留字段的缺省 / null / 值三态语义，
 // 见下方 `deserialize_present`。
 
+use indexmap::IndexMap;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::BTreeMap;
 use std::fmt;
 
 /// Zod 的 `.nullable().optional()` 与 JSON 一样有缺省 / `null` / 值三态，plain
@@ -145,8 +145,9 @@ pub struct ContentConfig {
     pub h2: ContentItemConfig,
     pub h3: ContentItemConfig,
     pub h4: ContentItemConfig,
+    /// IndexMap 保留作者书写顺序：序列化回 YAML/JSON 时层级不被按字母重排。
     #[serde(flatten)]
-    pub extra: BTreeMap<String, ContentItemConfig>,
+    pub extra: IndexMap<String, ContentItemConfig>,
 }
 
 // ─── Page ───────────────────────────────────────────────────────────────────
@@ -239,10 +240,10 @@ pub struct ParserConfig {
     #[serde(default)]
     pub disabled_syntax: Vec<String>,
     #[serde(default)]
-    pub local_style_aliases: BTreeMap<String, String>,
+    pub local_style_aliases: IndexMap<String, String>,
     /// 存在时覆盖同级的 content.hN.style.index（见 spec §5 第 2 条）
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub heading_styles: Option<BTreeMap<String, String>>,
+    pub heading_styles: Option<IndexMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

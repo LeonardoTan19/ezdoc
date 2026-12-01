@@ -8,8 +8,7 @@ import {
   type AdaptiveWindow,
   type AdaptiveWindowOptions,
 } from "@/lib/adaptive-window"
-import { trackedInvoke } from "@/lib/tauri"
-import type { PageManifest } from "@/lib/types"
+import { engine } from "@/host"
 import { useDocStore } from "@/stores/doc-store"
 import { useRuleStore } from "@/stores/rule-store"
 
@@ -55,10 +54,8 @@ export function usePreviewPipeline(options: AdaptiveWindowOptions = {}) {
       const rule = useRuleStore.getState().currentRule
       if (!rule) return
       const startedAt = performance.now()
-      void trackedInvoke<PageManifest>("preview_compile", {
-        markdown,
-        config: rule,
-      })
+      void engine
+        .preview(markdown, rule)
         .then((compiled) => {
           // 采样放 await 之后：窗口 = 实测 1.5 倍，覆盖 IPC 往返 + 编译耗时。
           // store 内部按 revision 拒绝过期响应；被拒的耗时不计入采样。

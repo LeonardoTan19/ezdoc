@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { platform } from "@/host"
 
 const DEBUG_EVENT_NAME = "ctui:debug"
 const EXTERNAL_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"])
@@ -38,11 +39,6 @@ function shouldOpenExternally(anchor: HTMLAnchorElement) {
   } catch {
     return false
   }
-}
-
-async function openExternalLink(href: string) {
-  const { openUrl } = await import("@tauri-apps/plugin-opener")
-  await openUrl(href)
 }
 
 function emitExternalLinkDebugEvent(href: string) {
@@ -87,7 +83,7 @@ export function ExternalLinkGuard() {
 
       event.preventDefault()
       emitExternalLinkDebugEvent(anchor.href)
-      void openExternalLink(anchor.href)
+      void platform.openExternal(anchor.href)
     }
 
     document.addEventListener("click", handleClick, true)

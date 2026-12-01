@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next"
 import { Dialog } from "radix-ui"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Upload01Icon, Download01Icon } from "@hugeicons/core-free-icons"
-import { stringify as yamlStringify } from "yaml"
 import { RuleConfigSchema, traverseSchema } from "@/engine/schema"
 import type { RuleConfig } from "@/engine"
 import { useRuleStore } from "@/stores/rule-store"
@@ -24,9 +23,7 @@ import {
   type SettingsNavEntry,
   type SettingsSection,
 } from "./nav-sections"
-import { parseRuleYaml } from "@/engine/schema/yaml-mapper"
-import { trackedInvoke } from "@/lib/tauri"
-import type { RuleValidationResult } from "@/lib/types"
+import { engine } from "@/host"
 import { buildLevelTemplate } from "./level-template"
 
 function clone<T>(value: T): T {
@@ -42,13 +39,11 @@ interface SettingsDraft {
 
 /**
  * Snapshot the current rule + settings from the shared (persisted) stores once,
- * synchronously, for lazy state initialization. `initializeRule()` is
- * idempotent, so running it here (rather than in an effect) is safe and avoids
- * a setState-in-effect cascade.
+ * synchronously, for lazy state initialization. The rule store is initialized
+ * by App on mount (builtins come from the engine asynchronously), so this only
+ * reads it.
  */
 function bootstrapDraft(): SettingsDraft {
-  const ruleStore = useRuleStore.getState()
-  ruleStore.initializeRule()
   const rule = useRuleStore.getState().currentRule
   const builtin = useRuleStore
     .getState()
@@ -205,11 +200,18 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
     setSelectedId(`content.${trimmed}`)
   }
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (!draft.rule) return
     // editor / preview / autoSave are now proper fields of the rule schema,
-    // so the YAML output is a complete, self-contained export.
-    const yaml = yamlStringify(draft.rule, { lineWidth: 0 })
+    // so the YAML output is a complete, self-contained export. Serialization
+    // is the engine's: it rejects a structurally incomplete draft.
+    let yaml: string
+    try {
+      yaml = await engine.ruleToYaml(draft.rule as unknown as RuleConfig)
+    } catch {
+      setError(t("settings.exportFailed"))
+      return
+    }
     const name =
       typeof draft.rule.name === "string" ? draft.rule.name : "ezdoc-rule"
     const filename = `${name.replace(/[^a-zA-Z0-9一-鿿_-]/g, "_")}.yaml`
@@ -234,8 +236,8 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
 
     try {
       const text = await file.text()
-      const parsed = parseRuleYaml(text)
-      const rule = parsed as Record<string, unknown>
+      const parsed = await engine.parseRuleYaml(text)
+      const rule = parsed as unknown as Record<string, unknown>
 
       // Extract editor / preview / autosave from the imported rule.
       const editor = rule.editor as Record<string, unknown> | undefined
@@ -328,11 +330,8 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
       const nextRule: RuleConfig = parsed.data
 
       // 结构层由上面的 Zod 挡住；值级（语义）校验只有 Rust 一份实现，
-      // 走 IPC 拿结果，前端不再维护第二份校验逻辑。
-      const validation = await trackedInvoke<RuleValidationResult>(
-        "validate_rule",
-        { config: nextRule }
-      )
+      // 经引擎拿结果，前端不再维护第二份校验逻辑。
+      const validation = await engine.validateRule(nextRule)
       if (!validation.valid) {
         setError(validation.errors.join("; "))
         return

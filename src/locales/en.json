@@ -82,7 +82,8 @@
 		"resetField": "Reset to the standard default",
 		"importRule": "Import Rule",
 		"exportRule": "Export Rule",
-		"importFailed": "Import failed, check file format"
+		"importFailed": "Import failed, check file format",
+		"exportFailed": "Export failed: the rule is incomplete"
 	},
 	"codemirror": {
 		"editorAria": "Official document Markdown editor"

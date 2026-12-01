@@ -1,13 +1,15 @@
 # Cargo workspace：
 # - crates/ezdoc-rules   规则层（作者格式解析、IR、语义校验；无 typst 依赖）
 # - crates/ezdoc-typeset 排版层（preamble/markdown/compiler/export/preview/fonts）
-# - 根包 ezdoc           Tauri 适配器 + ezdoc-cli，只组合上面两个 crate。
+# - crates/ezdoc-api     宿主无关的请求/响应协议（Tauri、WASM 共用同一分发入口）
+# - 根包 ezdoc           Tauri 适配器 + ezdoc-cli，只组合上面的 crate。
 [workspace]
-members = ["crates/ezdoc-rules", "crates/ezdoc-typeset"]
+members = ["crates/ezdoc-rules", "crates/ezdoc-typeset", "crates/ezdoc-api"]
 
 [workspace.dependencies]
 ezdoc-rules = { path = "crates/ezdoc-rules" }
 ezdoc-typeset = { path = "crates/ezdoc-typeset" }
+ezdoc-api = { path = "crates/ezdoc-api" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
@@ -34,7 +36,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-ezdoc-rules = { workspace = true }
+ezdoc-api = { workspace = true }
 ezdoc-typeset = { workspace = true }
 log = "0.4"
 tauri-plugin-log = "2"
@@ -44,7 +46,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tauri-plugin-dialog = "2"
 clap = { version = "4", features = ["derive"] }
-serde_yaml = { workspace = true }
 
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.

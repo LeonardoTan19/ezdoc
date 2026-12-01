@@ -28,7 +28,8 @@ pub use compiler::CompiledDocument;
 pub use error::{Diagnostic, EngineError};
 // 规则层类型与校验从 ezdoc-rules 透传，适配层可以只依赖本 crate。
 pub use ezdoc_rules::{
-    validate_rule, RuleConfig, ValidationErrorCode, ValidationIssue, ValidationResult,
+    builtin_rule, builtin_rules, parse_rule_yaml, rule_to_yaml, validate_rule, BuiltinRule,
+    RuleConfig, RuleYamlError, ValidationErrorCode, ValidationIssue, ValidationResult,
 };
 pub use fonts::FontLookup;
 pub use markdown::EmitError;

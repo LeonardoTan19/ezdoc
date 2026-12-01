@@ -3,8 +3,8 @@ import { act, renderHook } from "@testing-library/react"
 import type { PageManifest } from "@/lib/types"
 import type { RuleConfig } from "@/engine"
 
-const { trackedInvoke } = vi.hoisted(() => ({ trackedInvoke: vi.fn() }))
-vi.mock("@/lib/tauri", () => ({ trackedInvoke }))
+const { preview } = vi.hoisted(() => ({ preview: vi.fn() }))
+vi.mock("@/host", () => ({ engine: { preview } }))
 
 // jsdom 不把 localStorage 暴露到 globalThis（与 A4Paper.test 同因）。rule-store 的
 // persist 中间件在「模块加载时」就求值 storage getter，必须在本模块任何 store 导入
@@ -50,10 +50,10 @@ async function settle(ms = 200) {
 describe("usePreviewPipeline", () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    trackedInvoke.mockReset()
+    preview.mockReset()
     // 默认实现：revision 逐次递增，模拟 engine 单调 revision（spec §3）。
     let nextRevision = 1
-    trackedInvoke.mockImplementation(async () => makeManifest(nextRevision++))
+    preview.mockImplementation(async () => makeManifest(nextRevision++))
     useDocStore.setState({ manifest: null })
     useRuleStore.setState({ currentRule: testRule })
   })
@@ -67,13 +67,10 @@ describe("usePreviewPipeline", () => {
 
     act(() => result.current.schedule("hello"))
     // 还没推进：重活不该同步落在调用栈上
-    expect(trackedInvoke).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
 
     await settle()
-    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
-      markdown: "hello",
-      config: testRule,
-    })
+    expect(preview).toHaveBeenCalledExactlyOnceWith("hello", testRule)
   })
 
   it("manifest 写进 store", async () => {
@@ -92,18 +89,15 @@ describe("usePreviewPipeline", () => {
     // 消耗掉首轮豁免
     act(() => result.current.schedule("init"))
     await settle()
-    trackedInvoke.mockClear()
+    preview.mockClear()
 
     act(() => result.current.schedule("typing"))
     // 只推进一帧的量。leading 实现会在这里就跑完，纯 trailing 必须继续等窗口。
     await settle(20)
-    expect(trackedInvoke).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
 
     await settle(200)
-    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
-      markdown: "typing",
-      config: testRule,
-    })
+    expect(preview).toHaveBeenCalledExactlyOnceWith("typing", testRule)
   })
 
   it("窗口内的多次输入合并为一轮，取最后一次载荷", async () => {
@@ -112,20 +106,17 @@ describe("usePreviewPipeline", () => {
     // 消耗掉首轮豁免
     act(() => result.current.schedule("init"))
     await settle()
-    trackedInvoke.mockClear()
+    preview.mockClear()
 
     act(() => {
       result.current.schedule("a")
       result.current.schedule("ab")
       result.current.schedule("abc")
     })
-    expect(trackedInvoke).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
 
     await settle()
-    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
-      markdown: "abc",
-      config: testRule,
-    })
+    expect(preview).toHaveBeenCalledExactlyOnceWith("abc", testRule)
   })
 
   it("连打 N 次只发一轮 preview_compile", async () => {
@@ -133,18 +124,15 @@ describe("usePreviewPipeline", () => {
 
     act(() => result.current.schedule("init"))
     await settle()
-    trackedInvoke.mockClear()
+    preview.mockClear()
 
     act(() => {
       for (let i = 0; i < 50; i += 1) result.current.schedule(`v${i}`)
     })
     await settle()
 
-    expect(trackedInvoke).toHaveBeenCalledTimes(1)
-    expect(trackedInvoke).toHaveBeenCalledWith("preview_compile", {
-      markdown: "v49",
-      config: testRule,
-    })
+    expect(preview).toHaveBeenCalledTimes(1)
+    expect(preview).toHaveBeenCalledWith("v49", testRule)
   })
 
   it("规则未加载时跳过编译", async () => {
@@ -154,12 +142,12 @@ describe("usePreviewPipeline", () => {
     act(() => result.current.schedule("doc"))
     await settle()
 
-    expect(trackedInvoke).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
   })
 
   it("IPC 失败时不写 store，且不影响后续轮次", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-    trackedInvoke.mockRejectedValueOnce(new Error("boom"))
+    preview.mockRejectedValueOnce(new Error("boom"))
 
     const { result } = renderHook(() => usePreviewPipeline())
 
@@ -192,7 +180,7 @@ describe("usePreviewPipeline", () => {
   /**
    * 注入一轮的实测耗时。
    *
-   * 不在 trackedInvoke 里推进假时钟：那是在 rAF 回调内部再触发一次时钟推进，
+   * 不在 engine.preview 里推进假时钟：那是在 rAF 回调内部再触发一次时钟推进，
    * 属于重入，行为不可靠。直接控制 performance.now 的返回值，把「耗时」与
    * 「计时器机制」解耦。
    */
@@ -200,7 +188,7 @@ describe("usePreviewPipeline", () => {
     let nowValue = 0
     const spy = vi.spyOn(performance, "now").mockImplementation(() => nowValue)
     let nextRevision = 1
-    trackedInvoke.mockImplementation(async () => {
+    preview.mockImplementation(async () => {
       nowValue += ms
       return makeManifest(nextRevision++)
     })
@@ -215,18 +203,15 @@ describe("usePreviewPipeline", () => {
     act(() => result.current.schedule("init"))
     await settle()
     expect(result.current.getWindowMs()).toBe(300)
-    trackedInvoke.mockClear()
+    preview.mockClear()
 
     act(() => result.current.schedule("next"))
     // 固定 120ms 窗口在这里就跑完了；自适应到 300ms 之后不该跑
     await settle(150)
-    expect(trackedInvoke).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
 
     await settle(200)
-    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
-      markdown: "next",
-      config: testRule,
-    })
+    expect(preview).toHaveBeenCalledExactlyOnceWith("next", testRule)
 
     restore()
   })
@@ -238,16 +223,13 @@ describe("usePreviewPipeline", () => {
     act(() => result.current.schedule("init"))
     await settle()
     expect(result.current.getWindowMs()).toBe(10)
-    trackedInvoke.mockClear()
+    preview.mockClear()
 
     act(() => result.current.schedule("next"))
     // 下限 10ms 已经小于 rAF 的帧粒度，没法在窗口内断言「还没跑」。
     // 推进 40ms（含一帧余量）断言跑完，足以排除 120ms 默认值。
     await settle(40)
-    expect(trackedInvoke).toHaveBeenCalledExactlyOnceWith("preview_compile", {
-      markdown: "next",
-      config: testRule,
-    })
+    expect(preview).toHaveBeenCalledExactlyOnceWith("next", testRule)
 
     restore()
   })
@@ -257,12 +239,12 @@ describe("usePreviewPipeline", () => {
 
     act(() => result.current.schedule("init"))
     await settle()
-    trackedInvoke.mockClear()
+    preview.mockClear()
 
     act(() => result.current.schedule("dropped"))
     unmount()
     await settle()
 
-    expect(trackedInvoke).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
   })
 })

@@ -1,0 +1,9 @@
+[package]
+name = "ezdoc-api"
+version = "0.2.3"
+edition = "2021"
+
+[dependencies]
+ezdoc-typeset = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

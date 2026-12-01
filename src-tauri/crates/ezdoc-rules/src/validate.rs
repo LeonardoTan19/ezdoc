@@ -617,8 +617,8 @@ mod tests {
     use super::*;
     use crate::rule::{CssLength, CssParagraphSpacing};
 
-    const GB_9704: &str = include_str!("../../../../src/engine/builtin-rules/gb-t-9704.yaml");
-    const GB_33476: &str = include_str!("../../../../src/engine/builtin-rules/gb-t-33476.yaml");
+    const GB_9704: &str = include_str!("../builtin/gb-t-9704.yaml");
+    const GB_33476: &str = include_str!("../builtin/gb-t-33476.yaml");
 
     fn parse(yaml: &str) -> RuleConfig {
         serde_yaml::from_str(yaml).expect("builtin rule must deserialize")

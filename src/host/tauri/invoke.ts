@@ -1,13 +1,20 @@
-import { emit } from "@tauri-apps/api/event"
-import { invoke, isTauri, type InvokeArgs } from "@tauri-apps/api/core"
+import { invoke, type InvokeArgs } from "@tauri-apps/api/core"
 
 import {
   emitDebugEvent,
   serializeDebugValue,
   serializeError,
-} from "./debug-events"
+} from "@/lib/debug-events"
 
-export async function trackedInvoke<T>(command: string, args?: InvokeArgs) {
+/**
+ * `invoke` + debug 事件。`label` 是事件里显示的名字，缺省为命令名——分发命令
+ * `engine` 传 `engine:<method>`，否则所有引擎调用在面板里都叫 `engine`。
+ */
+export async function trackedInvoke<T>(
+  command: string,
+  args?: InvokeArgs,
+  label: string = command
+) {
   const startedAt = performance.now()
 
   try {
@@ -16,7 +23,7 @@ export async function trackedInvoke<T>(command: string, args?: InvokeArgs) {
     emitDebugEvent({
       id: crypto.randomUUID(),
       kind: "invoke",
-      command,
+      command: label,
       args: serializeDebugValue(args),
       durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
       status: "success",
@@ -29,7 +36,7 @@ export async function trackedInvoke<T>(command: string, args?: InvokeArgs) {
     emitDebugEvent({
       id: crypto.randomUUID(),
       kind: "invoke",
-      command,
+      command: label,
       args: serializeDebugValue(args),
       durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
       status: "error",
@@ -40,18 +47,3 @@ export async function trackedInvoke<T>(command: string, args?: InvokeArgs) {
     throw error
   }
 }
-
-export async function trackedEmit<T>(event: string, payload?: T) {
-  await emit(event, payload)
-
-  emitDebugEvent({
-    id: crypto.randomUUID(),
-    kind: "runtime-event",
-    name: event,
-    source: "tauri-event",
-    payload: serializeDebugValue(payload),
-    timestamp: new Date().toISOString(),
-  })
-}
-
-export { isTauri }

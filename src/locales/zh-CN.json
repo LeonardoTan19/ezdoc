@@ -82,7 +82,8 @@
 		"resetField": "恢复为标准默认值",
 		"importRule": "导入规则",
 		"exportRule": "导出规则",
-		"importFailed": "导入失败，请检查文件格式"
+		"importFailed": "导入失败，请检查文件格式",
+		"exportFailed": "导出失败：规则不完整"
 	},
 	"codemirror": {
 		"editorAria": "公文 Markdown 编辑器"

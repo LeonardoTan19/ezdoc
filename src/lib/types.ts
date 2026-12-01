@@ -1,9 +1,9 @@
 /**
- * Typst 排版预览的 IPC 契约类型（spec §3）。
+ * 引擎协议的数据类型（Rust 侧 `ezdoc-api` / `ezdoc-typeset`）。
  *
- * preview_compile command 只回 manifest；SVG 字节走 `ezdoc-page://N?v=hash`
- * 自定义协议，webview 按 URL 缓存 → 改动只在末页时前 N−1 页零字节重取。
- * 字段命名与 Rust 侧 `typesetting::engine::PageManifest` 的 camelCase 序列化对齐。
+ * `preview` 只回 manifest；页图字节由宿主另行提供（Tauri 走 `ezdoc-page://`
+ * 协议），按 URL 缓存 → 改动只在末页时前 N−1 页零字节重取。
+ * 字段命名与 Rust 侧 `PageManifest` 的 camelCase 序列化对齐。
  */
 
 export type TypstDiagnostic = {
@@ -23,11 +23,11 @@ export type PageManifest = {
 }
 
 /**
- * Tauri command 失败时的统一错误结构（Rust 侧 `CommandError`）。
- * `code` 做 i18n 映射；编译失败额外带 `diagnostics`（message + 源码字节
+ * 引擎调用失败的统一错误结构（Rust 侧 `ezdoc-api::ApiError`），所有宿主一致。
+ * `code` 做 i18n 映射；编译/规则失败额外带 `diagnostics`（message + 源码字节
  * span），可直接用于编辑器内定位错误处。
  */
-export type CommandError = {
+export type ApiError = {
   code: string
   message: string
   diagnostics?: TypstDiagnostic[]

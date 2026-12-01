@@ -1,15 +1,9 @@
 import { useCallback } from "react"
-import { save } from "@tauri-apps/plugin-dialog"
 import { useTranslation } from "react-i18next"
-import { trackedInvoke } from "@/lib/tauri"
+import { engine, platform } from "@/host"
 import { pdfErrorCodeToI18nKey } from "@/lib/export/pdf-error-codes"
 import { useRuleStore } from "@/stores/rule-store"
 import { useDocStore } from "@/stores/doc-store"
-
-interface ExportPdfResult {
-  outputPath: string
-  bytesWritten: number
-}
 
 /**
  * PDF 导出走 typst 后端：与预览同一编译管线（markdown + RuleConfig），所见即
@@ -27,19 +21,15 @@ export function usePdfExport() {
       return
     }
     const defaultName = `${title || "document"}.pdf`
-    const outputPath = await save({
-      defaultPath: defaultName,
+    const target = await platform.pickSaveTarget({
+      suggestedName: defaultName,
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     })
-    if (!outputPath) return // 用户取消
+    if (!target) return // 用户取消
 
     try {
-      const result = await trackedInvoke<ExportPdfResult>("export_pdf", {
-        markdown: content,
-        config: currentRule,
-        outputPath,
-      })
-      window.alert(t("pdfExport.success", { path: result.outputPath }))
+      const result = await engine.exportPdf(content, currentRule, target)
+      window.alert(t("pdfExport.success", { path: result.location }))
     } catch (err) {
       // Rust 返回统一结构 `{ code, message }`；兼容旧版字符串错误。
       const code =

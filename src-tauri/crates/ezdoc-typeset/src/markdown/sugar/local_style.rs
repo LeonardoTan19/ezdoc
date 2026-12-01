@@ -189,7 +189,6 @@ impl BlockSugar for LocalStyleSugar {
 mod tests {
     use super::*;
     use ezdoc_rules::rule::ParserConfig;
-    use std::collections::BTreeMap;
 
     fn parser() -> ParserConfig {
         ParserConfig {
@@ -198,7 +197,7 @@ mod tests {
             typographer: true,
             heading_numbering: false,
             disabled_syntax: vec![],
-            local_style_aliases: BTreeMap::new(),
+            local_style_aliases: Default::default(),
             heading_styles: None,
             linkify: true,
         }

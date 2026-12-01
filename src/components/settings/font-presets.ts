@@ -11,7 +11,8 @@
  * by hand is error-prone, so the form offers these chains as presets and keeps a
  * free-text field for anything else.
  *
- * The stacks are the ones used by the builtin rules (`engine/builtin-rules/`);
+ * The stacks are the ones used by the builtin rules
+ * (`src-tauri/crates/ezdoc-rules/builtin/`);
  * keep them in sync if a builtin YAML changes its chain.
  */
 
