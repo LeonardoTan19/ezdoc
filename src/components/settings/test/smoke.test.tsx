@@ -94,7 +94,9 @@ describe("SettingsOverlay smoke", () => {
 
     expect(screen.getByText("字体")).toBeTruthy()
     // A fresh install stores an empty stack, which reads as "default".
-    expect(screen.getByRole("combobox").textContent).toBe("默认字体（中英混排）")
+    expect(screen.getByRole("combobox").textContent).toBe(
+      "默认字体（中英混排）"
+    )
   })
 
   it("filters to matching fields when searching", () => {

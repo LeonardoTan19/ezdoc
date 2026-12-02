@@ -42,9 +42,12 @@ const CASES: Array<[string, string]> = [
 ]
 
 describe("countWords", () => {
-  it.each(CASES)("matches the reference implementation: %s", (_label, input) => {
-    expect(countWords(input)).toBe(referenceCountWords(input))
-  })
+  it.each(CASES)(
+    "matches the reference implementation: %s",
+    (_label, input) => {
+      expect(countWords(input)).toBe(referenceCountWords(input))
+    }
+  )
 
   it("counts Chinese per character and Latin per word", () => {
     expect(countWords("你好世界")).toBe(4)
