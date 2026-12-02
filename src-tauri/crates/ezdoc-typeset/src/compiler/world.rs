@@ -103,8 +103,8 @@ impl typst::World for EzdocWorld {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use typst::syntax::{RootedPath, VirtualPath, VirtualRoot};
     use typst::World;
+    use typst::syntax::{RootedPath, VirtualPath, VirtualRoot};
 
     #[test]
     fn world_file_rejects_parent_escape() {

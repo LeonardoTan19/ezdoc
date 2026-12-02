@@ -11,7 +11,7 @@ use typst_layout::PagedDocument;
 
 use super::error::{Diagnostic, EngineError};
 use super::fonts::FontManager;
-use super::preamble::{generate_preamble, PreambleError};
+use super::preamble::{PreambleError, generate_preamble};
 use ezdoc_rules::RuleConfig;
 use world::EzdocWorld;
 

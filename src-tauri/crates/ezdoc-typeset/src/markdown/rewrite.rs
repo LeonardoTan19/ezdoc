@@ -186,8 +186,7 @@ fn emit_inline_text(
     parser: &ParserConfig,
 ) {
     // Inline sugar is matched over the merged text in registration order; none is registered yet.
-    for _inline in registry.inlines() {
-    }
+    for _inline in registry.inlines() {}
     if parser.linkify {
         linkify_text(text, out);
     } else {

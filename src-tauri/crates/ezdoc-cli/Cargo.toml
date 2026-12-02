@@ -1,7 +1,8 @@
 [package]
 name = "ezdoc-cli"
 version.workspace = true
-edition = "2021"
+edition.workspace = true
+rust-version.workspace = true
 description = "按排版规则把 Markdown 排成 PDF（ezdoc 命令行）"
 
 [[bin]]

@@ -623,9 +623,11 @@ mod tests {
         rule.content.body.style.colors.text = "not-a-color".to_owned();
         let result = validate_rule(&rule);
         assert!(!result.valid);
-        assert!(result
-            .errors
-            .contains(&"content.body.style.colors.text: CSS_COLOR".to_owned()));
+        assert!(
+            result
+                .errors
+                .contains(&"content.body.style.colors.text: CSS_COLOR".to_owned())
+        );
     }
 
     #[test]
@@ -640,9 +642,11 @@ mod tests {
         let mut rule = parse(GB_9704);
         rule.page.margins.top = CssLength("2em".to_owned());
         let result = validate_rule(&rule);
-        assert!(result
-            .errors
-            .contains(&"page.margins.top: CONVERTIBLE_CSS_LENGTH".to_owned()));
+        assert!(
+            result
+                .errors
+                .contains(&"page.margins.top: CONVERTIBLE_CSS_LENGTH".to_owned())
+        );
     }
 
     #[test]
@@ -686,12 +690,16 @@ mod tests {
             .local_style_aliases
             .insert("evil".to_owned(), "content.__proto__.x".to_owned());
         let result = validate_rule(&rule);
-        assert!(result
-            .errors
-            .contains(&"parser.localStyleAliases.bad: ALIAS_TARGET_SCOPE".to_owned()));
-        assert!(result
-            .errors
-            .contains(&"parser.localStyleAliases.evil: ALIAS_TARGET_UNSAFE".to_owned()));
+        assert!(
+            result
+                .errors
+                .contains(&"parser.localStyleAliases.bad: ALIAS_TARGET_SCOPE".to_owned())
+        );
+        assert!(
+            result
+                .errors
+                .contains(&"parser.localStyleAliases.evil: ALIAS_TARGET_UNSAFE".to_owned())
+        );
     }
 
     #[test]
@@ -699,9 +707,11 @@ mod tests {
         let mut rule = parse(GB_9704);
         rule.content.body.paragraph.chars_per_line = Some(Some(0));
         let result = validate_rule(&rule);
-        assert!(result
-            .errors
-            .contains(&"content.body.paragraph.charsPerLine: CHARS_PER_LINE".to_owned()));
+        assert!(
+            result
+                .errors
+                .contains(&"content.body.paragraph.charsPerLine: CHARS_PER_LINE".to_owned())
+        );
     }
 
     #[test]

@@ -14,10 +14,10 @@ pub mod schema;
 pub mod validate;
 pub mod yaml;
 
-pub use builtin::{builtin_rule, builtin_rules, BuiltinRule};
+pub use builtin::{BuiltinRule, builtin_rule, builtin_rules};
 pub use rule::RuleConfig;
-pub use schema::{rule_schema, SchemaFieldDescriptor, SchemaFieldType};
+pub use schema::{SchemaFieldDescriptor, SchemaFieldType, rule_schema};
 pub use validate::{
-    validate_rule, IssueLevel, ValidationErrorCode, ValidationIssue, ValidationResult,
+    IssueLevel, ValidationErrorCode, ValidationIssue, ValidationResult, validate_rule,
 };
-pub use yaml::{parse_rule_yaml, rule_to_yaml, RuleYamlError};
+pub use yaml::{RuleYamlError, parse_rule_yaml, rule_to_yaml};

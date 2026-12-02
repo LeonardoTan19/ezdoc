@@ -2,9 +2,9 @@
 
 use super::page::PreambleError;
 use super::value::{
-    css_color_to_typst, css_length_to_typst, font_stack_to_typst, number_literal,
-    paragraph_spacing_to_typst, parse_line_height, split_number_unit, LengthContext, LineHeight,
-    ValueError,
+    LengthContext, LineHeight, ValueError, css_color_to_typst, css_length_to_typst,
+    font_stack_to_typst, number_literal, paragraph_spacing_to_typst, parse_line_height,
+    split_number_unit,
 };
 use ezdoc_rules::rule::{ContentConfig, ContentItemConfig, ParserConfig};
 

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
-use ezdoc_typeset::{export, Engine, EngineError, RuleConfig};
+use ezdoc_typeset::{Engine, EngineError, RuleConfig, export};
 
 use crate::cli::BuildArgs;
 use crate::error::{CliError, CliResult};

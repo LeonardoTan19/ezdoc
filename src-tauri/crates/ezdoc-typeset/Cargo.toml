@@ -1,14 +1,15 @@
 [package]
 name = "ezdoc-typeset"
 version.workspace = true
-edition = "2021"
+edition.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 ezdoc-rules = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 regex = { workspace = true }
-pulldown-cmark = "0.13.4"
+pulldown-cmark = "0.13.6"
 typst = "0.15.1"
 typst-kit = { version = "0.15.1", features = ["scan-fonts"] }
 typst-layout = "0.15.1"

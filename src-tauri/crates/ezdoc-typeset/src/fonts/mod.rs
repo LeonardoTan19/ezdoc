@@ -240,9 +240,11 @@ mod tests {
         let paths: Vec<&str> = stacks.iter().map(|(path, _)| path.as_str()).collect();
         assert!(paths.contains(&"content.body.fonts.cjkFamily"));
         assert!(paths.contains(&"content.h1.fonts.latinFamily"));
-        assert!(paths
-            .iter()
-            .any(|p| p.starts_with("pagination.style.fonts")));
+        assert!(
+            paths
+                .iter()
+                .any(|p| p.starts_with("pagination.style.fonts"))
+        );
         assert!(stacks.iter().any(|(_, stack)| stack.contains("仿宋")));
     }
 

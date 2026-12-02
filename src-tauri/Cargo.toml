@@ -15,6 +15,8 @@ members = [
 # 全部成员共用应用版本；scripts/release.ts 发布时只改这一处（外加 Cargo.lock）。
 [workspace.package]
 version = "0.2.3"
+edition = "2024"
+rust-version = "1.92"
 
 [workspace.dependencies]
 ezdoc-rules = { path = "crates/ezdoc-rules" }
@@ -23,14 +25,15 @@ ezdoc-api = { path = "crates/ezdoc-api" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
-regex = "1.13.1"
+regex = "1.13.2"
 
 [package]
 name = "ezdoc"
 version.workspace = true
 description = "A Tauri App"
 authors = ["LeonardoTan19"]
-edition = "2021"
+edition.workspace = true
+rust-version.workspace = true
 default-run = "ezdoc"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

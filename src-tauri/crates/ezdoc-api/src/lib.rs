@@ -11,8 +11,8 @@
 use std::sync::Arc;
 
 use ezdoc_typeset::{
-    builtin_rules, export, parse_rule_yaml, rule_schema, rule_to_yaml, validate_rule, Diagnostic,
-    Engine, EngineError, PreviewSession, RuleConfig, RuleYamlError,
+    Diagnostic, Engine, EngineError, PreviewSession, RuleConfig, RuleYamlError, builtin_rules,
+    export, parse_rule_yaml, rule_schema, rule_to_yaml, validate_rule,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

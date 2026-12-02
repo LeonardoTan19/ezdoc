@@ -13,7 +13,7 @@ const EZDOC_UNKNOWN_DEFINITION: &str =
 use crate::preamble::content::{render_body_rules, render_heading_rules};
 use crate::preamble::numbering::render_numbering_functions;
 use crate::preamble::page::render_page_rule;
-use crate::preamble::value::{css_length_to_pt_with_font_base, LengthContext};
+use crate::preamble::value::{LengthContext, css_length_to_pt_with_font_base};
 use ezdoc_rules::rule::{
     CssLength, PaginationAnchor, PaginationConfig, PaginationPositionConfig, PaginationStyleColors,
     PaginationStyleConfig, RuleConfig, TextFontConfig,

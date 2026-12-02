@@ -1,9 +1,9 @@
 //! `PageConfig` + `PaginationConfig` → `#set page(…)`。
 
-use super::expression::{compile_page_expression, ExprError};
+use super::expression::{ExprError, compile_page_expression};
 use super::value::{
-    css_color_to_typst, css_length_to_typst, font_stack_to_typst, number_literal,
-    split_number_unit, LengthContext, ValueError,
+    LengthContext, ValueError, css_color_to_typst, css_length_to_typst, font_stack_to_typst,
+    number_literal, split_number_unit,
 };
 use ezdoc_rules::rule::{PageConfig, PaginationConfig};
 use std::fmt;

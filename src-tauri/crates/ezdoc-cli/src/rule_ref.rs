@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use ezdoc_typeset::{
-    builtin_rule, builtin_rules, parse_rule_yaml, validate_rule, IssueLevel, RuleConfig,
+    IssueLevel, RuleConfig, builtin_rule, builtin_rules, parse_rule_yaml, validate_rule,
 };
 
 use crate::error::{CliError, CliResult};

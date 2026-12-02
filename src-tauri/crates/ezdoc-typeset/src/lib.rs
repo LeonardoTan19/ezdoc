@@ -14,9 +14,9 @@ pub use compiler::CompiledDocument;
 pub use error::{Diagnostic, EngineError};
 // Re-export rule types and validation so adapters can depend on this crate alone.
 pub use ezdoc_rules::{
-    builtin_rule, builtin_rules, parse_rule_yaml, rule_schema, rule_to_yaml, validate_rule,
     BuiltinRule, IssueLevel, RuleConfig, RuleYamlError, SchemaFieldDescriptor, SchemaFieldType,
-    ValidationErrorCode, ValidationIssue, ValidationResult,
+    ValidationErrorCode, ValidationIssue, ValidationResult, builtin_rule, builtin_rules,
+    parse_rule_yaml, rule_schema, rule_to_yaml, validate_rule,
 };
 pub use fonts::{FontLookup, FontStackCheck};
 pub use markdown::EmitError;

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use ezdoc_typeset::{builtin_rule, Engine, PreviewSession};
+use ezdoc_typeset::{Engine, PreviewSession, builtin_rule};
 
 fn timed<T>(label: &str, f: impl FnOnce() -> T) -> T {
     let start = Instant::now();

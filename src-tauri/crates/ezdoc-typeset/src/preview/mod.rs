@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
+use super::Engine;
 use super::error::{Diagnostic, EngineError};
 use super::export;
-use super::Engine;
 use ezdoc_rules::RuleConfig;
 
 #[derive(Debug, serde::Serialize, Clone)]
