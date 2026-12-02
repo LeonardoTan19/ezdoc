@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "ezdoc"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "ezdoc-api",
  "ezdoc-typeset",
@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "ezdoc-api"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "ezdoc-typeset",
  "serde",
@@ -1391,7 +1391,7 @@ dependencies = [
 
 [[package]]
 name = "ezdoc-cli"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "clap",
  "ezdoc-typeset",
@@ -1400,7 +1400,7 @@ dependencies = [
 
 [[package]]
 name = "ezdoc-rules"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "indexmap 2.14.2",
  "regex",
@@ -1411,7 +1411,7 @@ dependencies = [
 
 [[package]]
 name = "ezdoc-typeset"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "ezdoc-rules",
  "fontconfig-parser",

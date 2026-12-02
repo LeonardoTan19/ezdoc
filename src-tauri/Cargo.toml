@@ -14,7 +14,7 @@ members = [
 
 # 全部成员共用应用版本；scripts/release.ts 发布时只改这一处（外加 Cargo.lock）。
 [workspace.package]
-version = "0.2.3"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
 

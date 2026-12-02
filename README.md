@@ -1,6 +1,6 @@
 # ezdoc
 
-[![Version](https://img.shields.io/badge/version-v0.2.3-blue)](https://github.com/LeonardoTan19/ezdoc/releases)
+[![Version](https://img.shields.io/badge/version-v0.3.0-blue)](https://github.com/LeonardoTan19/ezdoc/releases)
 [![Bun](https://img.shields.io/badge/built%20with-Bun-fbf0df?logo=bun)](https://bun.sh)
 [![Tauri](https://img.shields.io/badge/built%20with-Tauri%202-ffc131?logo=tauri)](https://v2.tauri.app/)
 [![shadcn/ui](https://img.shields.io/badge/built%20with-shadcn%2Fui-000000?logo=shadcnui)](https://ui.shadcn.com/)

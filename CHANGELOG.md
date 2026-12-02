@@ -4,6 +4,47 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- **ui:** restyle the markdown editor as a reading surface (2b8c08f)
+- **cli:** rewrite the command line as a standalone crate (61c615d)
+- **engine:** port rule value validation to Rust as single source (d1ccbde)
+
+### Changed
+
+- **engine:** reuse cached page SVG when a page is unchanged (6ef30b2)
+- **ui:** rewrite comments and test titles in English (a1aa25f)
+- **engine:** rewrite Rust comments in English (947d52c)
+- **engine:** move the rule schema into Rust (cc7f57d)
+- **engine:** move rules into Rust and route hosts through ezdoc-api (133253d)
+- trim README and CLAUDE.md (e4e3eba)
+- **engine:** make Rust the single rule validator (793bd46)
+- **engine:** remove legacy v0.1 TS engine pipeline (5e12f37)
+- **engine:** split cargo workspace into ezdoc-rules and ezdoc-typeset (83c09b1)
+
+### Commits
+
+- 0ceb5ae chore(deps): upgrade the frontend libraries and toolchain
+- 829d832 chore(engine): move the workspace to Rust edition 2024
+- 2b8c08f feat(ui): restyle the markdown editor as a reading surface
+- 6ef30b2 perf(engine): reuse cached page SVG when a page is unchanged
+- a1aa25f docs(ui): rewrite comments and test titles in English
+- 947d52c docs(engine): rewrite Rust comments in English
+- cc7f57d refactor(engine): move the rule schema into Rust
+- 61c615d feat(cli): rewrite the command line as a standalone crate
+- 133253d refactor(engine): move rules into Rust and route hosts through ezdoc-api
+- e4e3eba docs: trim README and CLAUDE.md
+- ca34713 chore(tooling): switch lint and format to Bun
+- 793bd46 refactor(engine): make Rust the single rule validator
+- 431b3e2 test(engine): share font store and dedupe geometry test harness
+- 7203009 chore(deps): bump tauri to 2.13.0
+- 5e12f37 refactor(engine): remove legacy v0.1 TS engine pipeline
+- 345d659 test(engine): add migration equivalence lock on build_source output
+- 83c09b1 refactor(engine): split cargo workspace into ezdoc-rules and ezdoc-typeset
+- d1ccbde feat(engine): port rule value validation to Rust as single source
+
 ## [0.2.3] - 2026-08-23
 
 ### Added
@@ -284,7 +325,8 @@ First release of ezdoc — a Tauri + React Markdown-to-styled-document editor.
 - 0da19ff feat(engine): migrate engine layer from gov-draft with green test baseline
 - 6a6449c feat: initial commit
 
-[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/LeonardoTan19/ezdoc/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/LeonardoTan19/ezdoc/compare/v0.2.0...v0.2.1
