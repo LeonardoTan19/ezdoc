@@ -8,7 +8,7 @@ interface UseSplitPaneOptions {
 
 const DEFAULT_MIN_WIDTH = 360
 const DEFAULT_BREAKPOINT = 1024
-const DEFAULT_PERCENT = 50
+const DEFAULT_PERCENT = 58
 
 export function useSplitPane(options: UseSplitPaneOptions = {}) {
   const minPanelWidth = options.minPanelWidth ?? DEFAULT_MIN_WIDTH

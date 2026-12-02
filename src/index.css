@@ -302,24 +302,91 @@ body {
     background: var(--foreground);
   }
 
-  /* CodeMirror editor and gutter — follow theme via design tokens. */
-  .cm-editor {
-    background: var(--background) !important;
-    color: var(--foreground) !important;
-    /* font-size is driven by the editor fontSize setting (fontSizeCompartment) */
-  }
-  .cm-gutters {
-    background: var(--background) !important;
-    color: var(--muted-foreground) !important;
-    border-right-color: var(--border) !important;
-  }
-  .cm-activeLineGutter {
-    background: var(--accent) !important;
+  /* CodeMirror surfaces are themed from `editor-config.ts`; the rules here
+     only cover what a theme extension cannot reach. */
+
+  /* Chinese quotation marks belong to a CJK face. When the Latin font wins
+     the codepoint, U+201C/201D render slanted; routing them to a Chinese
+     face keeps them upright and fullwidth. */
+  @font-face {
+    font-family: "EZDoc Quote";
+    src: local("Songti SC"), local("SimSun"), local("Noto Serif CJK SC"),
+      local("Source Han Serif SC"), local("Noto Sans CJK SC"),
+      local("PingFang SC"), local("Microsoft YaHei");
+    unicode-range: U+2018-201D;
   }
 
-  /* ---- active line highlight ---- */
-  .cm-activeLine {
-    background: var(--accent) !important;
+  /* Syntax delimiters recede so the prose reads first. */
+  .cm-editor .cm-md-mark {
+    color: var(--muted-foreground);
+    font-weight: 400;
+    font-style: normal;
+    opacity: 0.7;
+  }
+
+  /* Blank lines are separators, not paragraphs; keep them short. */
+  .cm-editor .cm-line.cm-md-blank {
+    line-height: 1.1;
+  }
+
+  /* `:::` containers nest; each level shifts its block to the right. */
+  .cm-editor .cm-line.cm-md-sugar {
+    padding-left: calc(26px + var(--cm-sugar-indent, 0em));
+  }
+
+  /* The token cycles through five hues by depth; the descriptor stays grey. */
+  .cm-editor .cm-md-sugar-token {
+    font-weight: 600;
+  }
+  .cm-editor .cm-md-sugar-depth-0 {
+    color: var(--primary);
+  }
+  .cm-editor .cm-md-sugar-depth-1 {
+    color: var(--info);
+  }
+  .cm-editor .cm-md-sugar-depth-2 {
+    color: var(--success);
+  }
+  .cm-editor .cm-md-sugar-depth-3 {
+    color: var(--chart-2);
+  }
+  .cm-editor .cm-md-sugar-depth-4 {
+    color: var(--warning);
+  }
+  .cm-editor .cm-md-sugar-desc {
+    color: var(--muted-foreground);
+  }
+
+  /* Heading fold gutter: quiet arrows, brighter under the pointer. */
+  .cm-editor .cm-foldGutter .cm-gutterElement {
+    width: 18px;
+    padding: 0 4px;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    opacity: 0.5;
+    transition: opacity 120ms ease-out;
+  }
+  .cm-editor .cm-foldGutter .cm-gutterElement:hover {
+    color: var(--foreground);
+    opacity: 1;
+  }
+
+  /* Folded section marker: a quiet ellipsis, not a boxed pill. */
+  .cm-editor .cm-foldPlaceholder {
+    margin: 0 6px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: 0.85em;
+    opacity: 0.8;
+    cursor: pointer;
+  }
+  .cm-editor .cm-foldPlaceholder:hover {
+    background: transparent;
+    color: var(--primary);
+    opacity: 1;
   }
 
   /* ---- search panel ---- */

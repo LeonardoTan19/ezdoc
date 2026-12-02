@@ -16,11 +16,15 @@ import i18n from "@/locales"
 import type { EditorSettings } from "@/stores/settings-store"
 
 import { syntaxHighlightingExtension } from "./features/syntax-highlight"
+import { syntaxMarksExtension } from "./features/syntax-marks"
+import { sugarIndentExtension } from "./features/sugar-indent"
+import { headingFoldExtension } from "./features/heading-fold"
 import { searchExtension } from "./features/search"
 import { autoPairExtension } from "./features/auto-pair"
 import { highlightActiveLine } from "./features/active-line"
 import { lineWrapExtension } from "./features/line-wrap"
 import {
+  editorBaseTheme,
   fontFamilyExtension,
   fontSizeExtension,
   lineNumbersExtension,
@@ -63,10 +67,14 @@ export function createEditorState(
     tabSizeExtension(settings.tabSize),
     lineNumbersExtension(settings.lineNumbers),
     lineNumberDigitsPlugin,
+    headingFoldExtension,
     fontSizeExtension(settings.fontSize),
     fontFamilyExtension(settings.fontFamily),
     markdown(),
+    editorBaseTheme,
     syntaxHighlightingExtension,
+    syntaxMarksExtension,
+    sugarIndentExtension,
     ...searchExtension,
     ...autoPairExtension,
     highlightActiveLine(),

@@ -17,6 +17,67 @@ export const fontFamilyCompartment = new Compartment()
 export const lineNumbersCompartment = new Compartment()
 export const tabSizeCompartment = new Compartment()
 
+/**
+ * Default editor stack: a Chinese serif that mirrors the document the preview
+ * renders, with the quote face first so `“ ”` stay upright instead of picking
+ * up the Latin font's slanted glyphs.
+ */
+export const DEFAULT_EDITOR_FONT_STACK =
+  '"EZDoc Quote", ui-serif, Georgia, Cambria, "Times New Roman", "Songti SC", "SimSun", "Noto Serif CJK SC", "Source Han Serif SC", serif'
+
+/**
+ * Structural theme: rhythm, gutters and selection. Colours come from the
+ * design tokens so light and dark stay in step with the rest of the UI.
+ */
+export const editorBaseTheme: Extension = EditorView.theme({
+  "&": {
+    backgroundColor: "var(--background)",
+    color: "var(--foreground)",
+  },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": {
+    fontFamily: DEFAULT_EDITOR_FONT_STACK,
+    lineHeight: "1.8",
+  },
+  ".cm-content": {
+    padding: "22px 0 48px",
+    caretColor: "var(--primary)",
+  },
+  ".cm-line": { padding: "0 26px" },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeft: "2px solid var(--primary)",
+  },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
+    {
+      backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)",
+    },
+  ".cm-gutters": {
+    backgroundColor: "transparent",
+    borderRight: "none",
+    color: "color-mix(in oklab, var(--muted-foreground) 70%, transparent)",
+  },
+  ".cm-lineNumbers": {
+    fontFamily: "var(--font-mono)",
+    fontSize: "0.7em",
+  },
+  ".cm-lineNumbers .cm-gutterElement": {
+    padding: "0 10px 0 16px",
+    minWidth: "0",
+    fontVariantNumeric: "tabular-nums",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "color-mix(in oklab, var(--foreground) 3%, transparent)",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "transparent",
+    color: "var(--foreground)",
+  },
+  ".cm-matchingBracket, .cm-selectionMatch": {
+    backgroundColor: "color-mix(in oklab, var(--primary) 14%, transparent)",
+    outline: "none",
+  },
+})
+
 /** A theme that only sets the editor font size (px). */
 function fontSizeTheme(fontSize: number): Extension {
   return EditorView.theme({
