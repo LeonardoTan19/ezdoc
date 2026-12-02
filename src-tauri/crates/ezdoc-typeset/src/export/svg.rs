@@ -10,9 +10,14 @@ pub struct SvgPages {
     pub page_height_pt: f64,
 }
 
+/// Renders one page of the document as an SVG string.
+pub fn to_svg_page(page: &typst_layout::Page) -> String {
+    typst_svg::svg(page, &typst_svg::SvgOptions::default())
+}
+
 /// Renders every page of the document as an SVG string.
 pub fn to_svg_pages(doc: &CompiledDocument) -> SvgPages {
-    let pages = doc.doc.pages();
+    let pages = doc.pages();
     let page_width_pt = pages
         .first()
         .map(|p| p.frame.width().to_pt())
@@ -22,10 +27,7 @@ pub fn to_svg_pages(doc: &CompiledDocument) -> SvgPages {
         .map(|p| p.frame.height().to_pt())
         .unwrap_or(0.0);
     SvgPages {
-        pages: pages
-            .iter()
-            .map(|page| typst_svg::svg(page, &typst_svg::SvgOptions::default()))
-            .collect(),
+        pages: pages.iter().map(to_svg_page).collect(),
         page_width_pt,
         page_height_pt,
     }

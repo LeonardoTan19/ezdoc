@@ -31,6 +31,11 @@ impl CompiledDocument {
     pub fn page_count(&self) -> usize {
         self.doc.pages().len()
     }
+
+    /// Laid-out pages for the export layer; typst types stay private to this crate.
+    pub(crate) fn pages(&self) -> &[typst_layout::Page] {
+        self.doc.pages()
+    }
 }
 
 /// Converts typst diagnostics to the transport form, shared by warnings and errors.
